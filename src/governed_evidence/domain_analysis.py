@@ -90,6 +90,12 @@ def evaluate_rule(rule_id: str, claims: list[Claim]) -> RuleEvaluation | None:
             for claim in claims
             if claim.claim_type == "deviation_disposition" and any(assay in _text(claim).upper() for assay in assay_ids)
         ]
+        linked_revision_ids = {claim.revision_id for claim in linked}
+        deviation_context = [
+            claim
+            for claim in claims
+            if claim.claim_type == "deviation_disposition" and claim.revision_id in linked_revision_ids
+        ]
         return _result(
             rule_id,
             (
@@ -99,7 +105,7 @@ def evaluate_rule(rule_id: str, claims: list[Claim]) -> RuleEvaluation | None:
                 if any(claim.claim_type == "assay_result" for claim in claims)
                 else "indeterminate"
             ),
-            [*oos, *linked],
+            [*oos, *deviation_context],
             oos_assays=sorted(assay_ids),
             linked_deviation=bool(linked),
             conclusion=(

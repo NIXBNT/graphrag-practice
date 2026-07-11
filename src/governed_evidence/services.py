@@ -657,7 +657,12 @@ def investigate(
         if visible_source_ids
         else []
     )
-    terms = {term.strip(".,?!").lower() for term in question.split() if len(term.strip(".,?!")) >= 3}
+    stop_terms = {"the", "who", "what", "which", "was", "were", "has", "have", "about", "from", "with"}
+    terms = {
+        term.strip(".,?!").lower()
+        for term in question.split()
+        if len(term.strip(".,?!")) >= 3 and term.strip(".,?!").lower() not in stop_terms
+    }
     if terms.intersection({"timely", "timeliness"}):
         terms.update({"late", "pending", "time"})
     if "disagree" in terms:
@@ -679,7 +684,11 @@ def investigate(
     def searchable(claim: Claim) -> str:
         return f"{claim.value.get('text', '')} {json.dumps(claim.locator, sort_keys=True)}".lower()
 
-    scored = [(claim, sum(term in searchable(claim) for term in terms)) for claim in claims]
+    priority_terms = {"active", "superseded", "gap", "oos", "late", "pending"}
+    scored = [
+        (claim, sum((3 if term in priority_terms else 1) for term in terms if term in searchable(claim)))
+        for claim in claims
+    ]
     ranked = sorted((item for item in scored if item[1]), key=lambda item: (-item[1], searchable(item[0])))
     selected: list[Claim] = []
     selected_revisions: set[str] = set()
