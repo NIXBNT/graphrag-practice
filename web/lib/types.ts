@@ -9,7 +9,8 @@ export type Capability =
   | "report:generate"
   | "report:approve"
   | "audit:view"
-  | "tenant:admin";
+  | "tenant:admin"
+  | "global:admin";
 
 export interface Persona {
   id: PersonaId;
@@ -120,6 +121,16 @@ export interface HomeSummary extends ApiMeta {
   workspaces: Workspace[];
   sources: EvidenceSource[];
   investigations: Investigation[];
+}
+
+export interface AdminTenant { id: string; name: string; slug: string; classification: string }
+export interface AdminContext {
+  context_token: string;
+  context_id: string;
+  tenant: AdminTenant;
+  reason: string;
+  expires_at: string;
+  classification: string;
 }
 
 export interface ErrorEnvelope {

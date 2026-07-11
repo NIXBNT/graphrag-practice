@@ -15,6 +15,11 @@ class TenantOut(WireModel):
     classification: str
 
 
+class AdminContextCreate(BaseModel):
+    tenant_id: str = Field(min_length=1, max_length=128)
+    reason: str = Field(min_length=8, max_length=500)
+
+
 class SourceOut(WireModel):
     id: str
     tenant_id: str
@@ -130,6 +135,13 @@ class ApprovalCreate(BaseModel):
 
 class EnvironmentResetCreate(BaseModel):
     confirmation: Literal["RESET MOCK ENVIRONMENT"]
+
+
+class ProjectionRebuildCreate(BaseModel):
+    model_id: Literal["deterministic-hash-embedding-v1", "deterministic-hash-embedding-v2"] = (
+        "deterministic-hash-embedding-v1"
+    )
+    force: bool = False
 
 
 class FindingTransition(BaseModel):

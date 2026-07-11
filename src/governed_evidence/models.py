@@ -47,6 +47,23 @@ class Membership(Base):
     active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
+class Site(Base):
+    __tablename__ = "sites"
+    __table_args__ = (UniqueConstraint("tenant_id", "name"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    name: Mapped[str] = mapped_column(String(200))
+
+
+class MembershipSite(Base):
+    __tablename__ = "membership_sites"
+    __table_args__ = (UniqueConstraint("tenant_id", "user_id", "site_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    user_id: Mapped[str] = mapped_column(String(100), index=True)
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), index=True)
+
+
 class Source(Base):
     __tablename__ = "sources"
     __table_args__ = (
@@ -61,6 +78,15 @@ class Source(Base):
     active_revision_id: Mapped[str | None] = mapped_column(String(36), nullable=True)
     allowed_users: Mapped[list[str]] = mapped_column(JSON, default=list)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class SourceSite(Base):
+    __tablename__ = "source_sites"
+    __table_args__ = (UniqueConstraint("tenant_id", "source_id", "site_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    source_id: Mapped[str] = mapped_column(ForeignKey("sources.id"), index=True)
+    site_id: Mapped[str] = mapped_column(ForeignKey("sites.id"), index=True)
 
 
 class SourceRevision(Base):
@@ -242,6 +268,34 @@ class AnalysisResponse(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 
 
+class ModelCallRecord(Base):
+    """Complete application-visible model call retained in the encrypted ledger."""
+
+    __tablename__ = "model_call_records"
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    analysis_response_id: Mapped[str] = mapped_column(ForeignKey("analysis_responses.id"), unique=True, index=True)
+    workflow: Mapped[str] = mapped_column(String(50), index=True)
+    provider: Mapped[str] = mapped_column(String(40))
+    requested_model: Mapped[str] = mapped_column(String(120))
+    resolved_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    provider_response_id: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    prompt_template_version: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(30), index=True)
+    prompts: Mapped[dict[str, Any]] = mapped_column(JSON)
+    retrieved_context: Mapped[list[dict[str, Any]]] = mapped_column(JSON)
+    provider_settings: Mapped[dict[str, Any]] = mapped_column(JSON)
+    tool_records: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    raw_response: Mapped[dict[str, Any]] = mapped_column(JSON)
+    usage: Mapped[dict[str, Any]] = mapped_column(JSON)
+    budget: Mapped[dict[str, Any]] = mapped_column(JSON)
+    attempts: Mapped[int] = mapped_column(Integer)
+    latency_ms: Mapped[int] = mapped_column(Integer)
+    cost_microusd: Mapped[int] = mapped_column(Integer, default=0)
+    error_code: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
+
+
 class ReportVersion(Base):
     __tablename__ = "report_versions"
     __table_args__ = (UniqueConstraint("tenant_id", "idempotency_key"),)
@@ -281,3 +335,70 @@ class AuditEvent(Base):
     correlation_id: Mapped[str] = mapped_column(String(36), index=True)
     context: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class LedgerCheckpoint(Base):
+    __tablename__ = "ledger_checkpoints"
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), primary_key=True)
+    version: Mapped[int] = mapped_column(Integer, default=0)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, onupdate=now)
+
+
+class ProjectionGeneration(Base):
+    __tablename__ = "projection_generations"
+    __table_args__ = (UniqueConstraint("tenant_id", "generation"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    generation: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(20), index=True)
+    ledger_version: Mapped[int] = mapped_column(Integer)
+    embedding_provider: Mapped[str] = mapped_column(String(80))
+    embedding_model_id: Mapped[str] = mapped_column(String(120))
+    dimensions: Mapped[int] = mapped_column(Integer)
+    normalisation_version: Mapped[str] = mapped_column(String(40))
+    chunking_version: Mapped[str] = mapped_column(String(40))
+    validation: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+
+
+class ProjectionNode(Base):
+    __tablename__ = "projection_nodes"
+    __table_args__ = (UniqueConstraint("generation_id", "node_type", "resource_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    generation_id: Mapped[str] = mapped_column(ForeignKey("projection_generations.id"), index=True)
+    site_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    node_type: Mapped[str] = mapped_column(String(30), index=True)
+    resource_id: Mapped[str] = mapped_column(String(36), index=True)
+    label: Mapped[str] = mapped_column(String(255))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+
+
+class ProjectionEdge(Base):
+    __tablename__ = "projection_edges"
+    __table_args__ = (UniqueConstraint("generation_id", "from_node_id", "to_node_id", "relationship_type"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    generation_id: Mapped[str] = mapped_column(ForeignKey("projection_generations.id"), index=True)
+    site_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    from_node_id: Mapped[str] = mapped_column(ForeignKey("projection_nodes.id"), index=True)
+    to_node_id: Mapped[str] = mapped_column(ForeignKey("projection_nodes.id"), index=True)
+    relationship_type: Mapped[str] = mapped_column(String(50), index=True)
+
+
+class ProjectionVector(Base):
+    __tablename__ = "projection_vectors"
+    __table_args__ = (UniqueConstraint("generation_id", "claim_id"),)
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    tenant_id: Mapped[str] = mapped_column(ForeignKey("tenants.id"), index=True)
+    generation_id: Mapped[str] = mapped_column(ForeignKey("projection_generations.id"), index=True)
+    site_id: Mapped[str | None] = mapped_column(String(36), nullable=True, index=True)
+    claim_id: Mapped[str] = mapped_column(ForeignKey("claims.id"), index=True)
+    provider: Mapped[str] = mapped_column(String(80))
+    model_id: Mapped[str] = mapped_column(String(120))
+    dimensions: Mapped[int] = mapped_column(Integer)
+    normalisation_version: Mapped[str] = mapped_column(String(40))
+    chunking_version: Mapped[str] = mapped_column(String(40))
+    content_hash: Mapped[str] = mapped_column(String(64))
+    embedding: Mapped[list[float]] = mapped_column(JSON)

@@ -8,13 +8,13 @@ import { api, availableReports } from "@/lib/api";
 import type { Report } from "@/lib/types";
 
 export default function ReportsPage() {
-  const { persona } = useApp();
+  const { persona, adminContext } = useApp();
   const [selected, setSelected] = useState<Report>();
   const [approval, setApproval] = useState<Report>();
   const [reportList] = useState(availableReports);
   useEffect(() => { const id = new URLSearchParams(window.location.search).get("report"); if (id) setSelected(reportList.find((r) => r.id === id)); }, [reportList]);
-  const canApprove = persona.capabilities.includes("report:approve");
-  const canGenerate = persona.capabilities.includes("report:generate");
+  const canApprove = Boolean(adminContext) || persona.capabilities.includes("report:approve");
+  const canGenerate = Boolean(adminContext) || persona.capabilities.includes("report:generate");
   return <>
     <PageHeading eyebrow="Versioned governed outputs" title="Reports" description="Drafts, immutable output versions, evidence packs and internal workflow approvals bound to exact hashes and pinned inputs." actions={canGenerate ? <button className="button button-primary"><FileText size={16} />Draft report</button> : undefined} />
     <Alert tone="info" title="Internal workflow control">Approval is an attestation over one exact output version and hash. It is not an electronic signature, regulatory certification or GxP validation.</Alert>

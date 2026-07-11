@@ -136,3 +136,42 @@ resource "aws_secretsmanager_secret_version" "poc_assessor_login" {
     tenant_id          = "tenant-demo"
   })
 }
+
+resource "random_password" "poc_global_admin" {
+  length           = 24
+  special          = true
+  override_special = "!#%+,-.:=?@_"
+}
+
+resource "aws_cognito_user" "poc_global_admin" {
+  user_pool_id       = aws_cognito_user_pool.main.id
+  username           = "operator.poc@example.invalid"
+  message_action     = "SUPPRESS"
+  temporary_password = random_password.poc_global_admin.result
+  attributes = {
+    email          = "operator.poc@example.invalid"
+    email_verified = true
+    global_admin   = "true"
+    app_user_id    = "operator-demo"
+  }
+  lifecycle {
+    ignore_changes = [temporary_password]
+  }
+}
+
+resource "aws_secretsmanager_secret" "poc_global_admin_login" {
+  name                    = "${local.name}/poc-global-admin-login"
+  description             = "One-time global ADMIN POC login; rotate through Cognito after first sign-in."
+  kms_key_id              = aws_kms_key.application.arn
+  recovery_window_in_days = 7
+}
+
+resource "aws_secretsmanager_secret_version" "poc_global_admin_login" {
+  secret_id = aws_secretsmanager_secret.poc_global_admin_login.id
+  secret_string = jsonencode({
+    username           = aws_cognito_user.poc_global_admin.username
+    temporary_password = random_password.poc_global_admin.result
+    app_user_id        = "operator-demo"
+    global_admin       = true
+  })
+}

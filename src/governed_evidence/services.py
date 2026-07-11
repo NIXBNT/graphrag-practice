@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from governed_evidence.auth import ALL_CAPABILITIES, Principal, assert_tenant
 from governed_evidence.config import get_settings
+from governed_evidence.investigation_llm import generate_investigation
 from governed_evidence.models import (
     AnalysisResponse,
     Approval,
@@ -25,12 +26,21 @@ from governed_evidence.models import (
     Finding,
     FindingEvent,
     Job,
+    LedgerCheckpoint,
     Membership,
+    MembershipSite,
+    ModelCallRecord,
     ParseArtifact,
+    ProjectionEdge,
+    ProjectionGeneration,
+    ProjectionNode,
+    ProjectionVector,
     ProposedFinding,
     ReportVersion,
+    Site,
     Source,
     SourceRevision,
+    SourceSite,
     TemplateVersion,
     Tenant,
     Workspace,
@@ -54,6 +64,22 @@ class IdempotencyConflict(ValueError):
 
 class EvidenceAccessDenied(ValueError):
     """An ingestion identity resolves to evidence unavailable to the actor."""
+
+
+def can_view_source(db: Session, source: Source, principal: Principal) -> bool:
+    if source.tenant_id != principal.tenant_id:
+        return False
+    if source.allowed_users and principal.user_id not in source.allowed_users:
+        return False
+    source_site_ids = set(
+        db.scalars(
+            select(SourceSite.site_id).where(
+                SourceSite.tenant_id == principal.tenant_id,
+                SourceSite.source_id == source.id,
+            )
+        )
+    )
+    return not source_site_ids or not principal.site_ids or bool(source_site_ids.intersection(principal.site_ids))
 
 
 def audit(
@@ -88,6 +114,15 @@ def seed(db: Session) -> dict[str, Any]:
     for tenant_id, name, slug in tenants:
         if not db.get(Tenant, tenant_id):
             db.add(Tenant(id=tenant_id, name=name, slug=slug))
+    db.flush()
+    sites = [
+        ("site-demo-a", "tenant-demo", "Asterion Melbourne"),
+        ("site-demo-b", "tenant-demo", "Asterion Geelong"),
+        ("site-isolation-a", "tenant-isolation", "Northstar Melbourne"),
+    ]
+    for site_id, tenant_id, name in sites:
+        if not db.get(Site, site_id):
+            db.add(Site(id=site_id, tenant_id=tenant_id, name=name))
     db.flush()
     members = [
         ("tenant-demo", "admin-demo", "Tenant administrator", list(ALL_CAPABILITIES)),
@@ -125,6 +160,20 @@ def seed(db: Session) -> dict[str, Any]:
                     capabilities=capabilities,
                 )
             )
+    member_sites = [
+        (tenant_id, user_id, site_id)
+        for tenant_id, user_id, *_ in members
+        for site_id in (["site-demo-a", "site-demo-b"] if tenant_id == "tenant-demo" else ["site-isolation-a"])
+    ]
+    for tenant_id, user_id, site_id in member_sites:
+        if not db.scalar(
+            select(MembershipSite.id).where(
+                MembershipSite.tenant_id == tenant_id,
+                MembershipSite.user_id == user_id,
+                MembershipSite.site_id == site_id,
+            )
+        ):
+            db.add(MembershipSite(tenant_id=tenant_id, user_id=user_id, site_id=site_id))
     for key, (name, rules) in TEMPLATES.items():
         if not db.scalar(
             select(TemplateVersion).where(TemplateVersion.tenant_id.is_(None), TemplateVersion.key == key)
@@ -132,9 +181,9 @@ def seed(db: Session) -> dict[str, Any]:
             db.add(TemplateVersion(key=key, name=name, rule_ids=rules, config={"ontology_version": "core-1"}))
     db.commit()
     seeded_sources = 0
-    for tenant_id, user_id, result in (
-        ("tenant-demo", "admin-demo", "calibration gap"),
-        ("tenant-isolation", "assessor-isolation", "calibration valid"),
+    for tenant_id, user_id, result, site_id in (
+        ("tenant-demo", "admin-demo", "calibration gap", "site-demo-a"),
+        ("tenant-isolation", "assessor-isolation", "calibration valid", "site-isolation-a"),
     ):
         if not db.scalar(select(Source.id).where(Source.tenant_id == tenant_id)):
             principal = Principal(tenant_id, user_id, frozenset(ALL_CAPABILITIES))
@@ -146,6 +195,7 @@ def seed(db: Session) -> dict[str, Any]:
                 "shared-equipment-ledger",
                 "seed-source-v1",
                 new_id(),
+                site_id,
             )
             template_id = db.scalar(select(TemplateVersion.id).where(TemplateVersion.key == "equipment-readiness"))
             workspace = Workspace(
@@ -160,6 +210,22 @@ def seed(db: Session) -> dict[str, Any]:
             create_baseline(db, workspace, [revision.id], principal)
             seeded_sources += 1
             db.commit()
+        source = db.scalar(
+            select(Source).where(Source.tenant_id == tenant_id, Source.stable_key == "shared-equipment-ledger")
+        )
+        if source and not db.scalar(
+            select(SourceSite.id).where(SourceSite.source_id == source.id, SourceSite.site_id == site_id)
+        ):
+            db.add(SourceSite(tenant_id=tenant_id, source_id=source.id, site_id=site_id))
+            from governed_evidence.projections import bump_ledger_version
+
+            bump_ledger_version(db, tenant_id)
+            db.commit()
+    from governed_evidence.projections import rebuild_projection
+
+    for tenant_id, *_ in tenants:
+        rebuild_projection(db, tenant_id)
+        db.commit()
     return {
         "tenants": 2,
         "memberships": len(members),
@@ -207,7 +273,16 @@ def create_ingestion(
     stable_key: str | None,
     idempotency_key: str,
     correlation_id: str,
+    site_id: str | None = None,
 ) -> tuple[Source, SourceRevision, Job, bool]:
+    if site_id:
+        site = db.get(Site, site_id)
+        if (
+            not site
+            or site.tenant_id != principal.tenant_id
+            or (principal.site_ids and site_id not in principal.site_ids)
+        ):
+            raise EvidenceAccessDenied("Upload site is not available in this access context")
     content_hash = sha256(content)
     request_fingerprint = sha256(
         json.dumps(
@@ -231,7 +306,7 @@ def create_ingestion(
         if not revision or not source:
             msg = "Idempotency record is inconsistent"
             raise RuntimeError(msg)
-        if source.allowed_users and principal.user_id not in source.allowed_users:
+        if not can_view_source(db, source, principal):
             raise EvidenceAccessDenied("Upload is not available in this access context")
         if replay.status in {"queued", "failed"}:
             enqueue_job(db, replay)
@@ -248,7 +323,7 @@ def create_ingestion(
         if source is None or source.tenant_id != principal.tenant_id:
             msg = "Source active revision is missing"
             raise RuntimeError(msg)
-        if source.allowed_users and principal.user_id not in source.allowed_users:
+        if not can_view_source(db, source, principal):
             raise EvidenceAccessDenied("Upload is not available in this access context")
     else:
         source = (
@@ -265,8 +340,12 @@ def create_ingestion(
             )
             db.add(source)
             db.flush()
-        elif source.allowed_users and principal.user_id not in source.allowed_users:
+        elif not can_view_source(db, source, principal):
             raise EvidenceAccessDenied("Upload is not available in this access context")
+        if site_id and not db.scalar(
+            select(SourceSite.id).where(SourceSite.source_id == source.id, SourceSite.site_id == site_id)
+        ):
+            db.add(SourceSite(tenant_id=principal.tenant_id, source_id=source.id, site_id=site_id))
         existing_count = (
             db.scalar(select(func.count(SourceRevision.id)).where(SourceRevision.source_id == source.id)) or 0
         )
@@ -285,6 +364,9 @@ def create_ingestion(
         source.content_hash = content_hash
         source.active_revision_id = revision.id
         _put_original(revision)
+        from governed_evidence.projections import bump_ledger_version
+
+        bump_ledger_version(db, principal.tenant_id)
     job = Job(
         tenant_id=principal.tenant_id,
         kind="ingestion",
@@ -335,6 +417,10 @@ def process_job(db: Session, job: Job) -> None:
                             **proposed,
                         )
                     )
+                db.flush()
+                from governed_evidence.projections import rebuild_projection
+
+                rebuild_projection(db, job.tenant_id)
             job.result = {
                 "revision_id": revision.id,
                 "parse_artifact_id": artifact.id,
@@ -361,7 +447,7 @@ def visible_sources(db: Session, principal: Principal) -> list[Source]:
     sources = list(
         db.scalars(select(Source).where(Source.tenant_id == principal.tenant_id).order_by(Source.created_at.desc()))
     )
-    return [source for source in sources if not source.allowed_users or principal.user_id in source.allowed_users]
+    return [source for source in sources if can_view_source(db, source, principal)]
 
 
 def create_baseline(db: Session, workspace: Workspace, revision_ids: list[str], principal: Principal) -> Baseline:
@@ -542,34 +628,17 @@ def investigate(
                 "validation_status": "valid",
             }
         )
-    if citations:
-        answer = "The authorised evidence contains: " + " ".join(
-            f"{citation['preview']} [{index}]" for index, citation in enumerate(citations, 1)
-        )
-    else:
-        answer = (
-            "Unsupported: the pinned, authorised evidence baseline does not contain enough evidence "
-            "to answer this question."
-        )
-    response = AnalysisResponse(
-        tenant_id=principal.tenant_id,
-        workspace_id=workspace.id,
-        baseline_id=baseline.id,
-        requester_id=principal.user_id,
+    response = generate_investigation(
+        db=db,
+        workspace=workspace,
+        baseline=baseline,
         question=question,
-        normalized_question=" ".join(question.lower().split()),
-        answer=answer,
-        citations=citations,
-        retrieval_trace={
-            "baseline_id": baseline.id,
-            "candidate_claim_ids": [claim.id for claim in claims],
-            "selected_claim_ids": [claim.id for claim in selected],
-            "permission_predicate": "tenant + source restriction",
-        },
+        principal=principal,
         correlation_id=correlation_id,
+        citations=citations,
+        candidate_claim_ids=[claim.id for claim in claims],
+        selected_claim_ids=[claim.id for claim in selected],
     )
-    db.add(response)
-    db.flush()
     audit(
         db,
         principal,
@@ -577,7 +646,11 @@ def investigate(
         "analysis_response",
         response.id,
         correlation_id,
-        {"baseline_id": baseline.id},
+        {
+            "baseline_id": baseline.id,
+            "model_call_record_id": response.retrieval_trace["model_call_record_id"],
+            "generation_status": response.retrieval_trace["generation_status"],
+        },
     )
     return response
 
@@ -730,6 +803,7 @@ def archive_and_reset_environment(
         "classification": "MOCK DATA / NON-PRODUCTION",
         "environment_generation_id": generation.id,
         "analysis_responses": _archive_rows(db, AnalysisResponse),
+        "model_call_records": _archive_rows(db, ModelCallRecord),
         "approvals": _archive_rows(db, Approval),
         "audit_events": _archive_rows(db, AuditEvent),
         "finding_events": _archive_rows(db, FindingEvent),
@@ -744,6 +818,10 @@ def archive_and_reset_environment(
     # Preserve tenants, memberships, jobs, audit events, and generation records.
     # Governed resource identifiers are regenerated by seed() and never reused.
     for model in (
+        ProjectionVector,
+        ProjectionEdge,
+        ProjectionNode,
+        ProjectionGeneration,
         Approval,
         ReportVersion,
         FindingEvent,
@@ -751,15 +829,18 @@ def archive_and_reset_environment(
         ProposedFinding,
         AssessmentResult,
         AssessmentRun,
+        ModelCallRecord,
         AnalysisResponse,
         Baseline,
         Workspace,
         Claim,
         ParseArtifact,
         SourceRevision,
+        SourceSite,
         Source,
     ):
         db.execute(delete(model))
+    db.execute(delete(LedgerCheckpoint))
     db.execute(delete(Job).where(Job.id != job.id))
     generation.status = "archived"
     generation.archive_uri = archive_uri

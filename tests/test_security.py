@@ -41,6 +41,7 @@ def test_aws_profile_rejects_local_auth_and_missing_cognito_configuration():
         cognito_client_id="client",
         s3_bucket="artifacts",
         sqs_queue_url="https://sqs.ap-southeast-2.amazonaws.com/123/jobs",
+        admin_context_signing_secret="test-only-explicit-admin-context-secret",
     )
     assert settings.app_profile == "aws"
     with pytest.raises(ValueError, match="Input should be 'local' or 'aws'"):
@@ -98,13 +99,38 @@ def test_signed_cognito_app_user_id_maps_to_domain_membership(monkeypatch, clien
         assert db.scalar(
             select(Membership).where(Membership.tenant_id == "tenant-demo", Membership.user_id == "assessor-demo")
         )
-        principal = auth.current_principal(
-            request,
-            db,
-            x_tenant_id="tenant-demo",
-            authorization="Bearer signed-token",
-        )
+        identity = auth.authenticated_identity(request, authorization="Bearer signed-token")
+        principal = auth.current_principal(request, db, identity=identity, x_tenant_id="tenant-demo")
     assert principal.user_id == "assessor-demo"
+
+
+def test_only_signed_cognito_claim_establishes_global_admin_in_aws(monkeypatch):
+    settings = SimpleNamespace(app_profile="aws", local_auth_enabled=False)
+    monkeypatch.setattr(auth, "get_settings", lambda: settings)
+    request = Request({"type": "http", "headers": []})
+    monkeypatch.setattr(
+        auth,
+        "_validate_cognito",
+        lambda _token: {"sub": "operator", "custom:global_admin": "true"},
+    )
+    identity = auth.authenticated_identity(
+        request,
+        x_global_admin="false",
+        authorization="Bearer signed-token",
+    )
+    assert identity.is_global_admin is True
+
+    monkeypatch.setattr(
+        auth,
+        "_validate_cognito",
+        lambda _token: {"sub": "tenant-admin", "custom:global_admin": "false"},
+    )
+    ordinary = auth.authenticated_identity(
+        request,
+        x_global_admin="true",
+        authorization="Bearer signed-token",
+    )
+    assert ordinary.is_global_admin is False
 
 
 def test_openapi_exposes_only_health_outside_v1(client):

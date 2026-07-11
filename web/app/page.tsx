@@ -6,16 +6,17 @@ import { useApp } from "@/lib/app-context";
 import { PageHeading, Panel, SectionHeader, StatusBadge, Timestamp } from "@/components/ui";
 
 export default function HomePage() {
-  const { persona, data, mode, refresh } = useApp();
-  const tasks = data.queue.filter((task) => persona.capabilities.includes(task.capability));
-  const canUpload = persona.capabilities.includes("evidence:upload");
-  const canManage = persona.capabilities.includes("workspace:manage");
-  const canApprove = persona.capabilities.includes("report:approve");
+  const { persona, data, mode, refresh, adminContext } = useApp();
+  const allowed = (capability: typeof data.queue[number]["capability"]) => Boolean(adminContext) || persona.capabilities.includes(capability);
+  const tasks = data.queue.filter((task) => allowed(task.capability));
+  const canUpload = allowed("evidence:upload");
+  const canManage = allowed("workspace:manage");
+  const canApprove = allowed("report:approve");
   const cards = [
     canUpload && { label: "Candidate evidence", count: 18, oldest: "3 days", icon: FileSearch, tone: "red", href: "/reviews?type=candidate" },
     canUpload && { label: "Mappings / schema drift", count: 7, oldest: "2 days", icon: GitMerge, tone: "amber", href: "/reviews?type=mapping" },
     canUpload && { label: "Entity-link proposals", count: 4, oldest: "1 day", icon: Users, tone: "purple", href: "/reviews?type=entity" },
-    persona.capabilities.includes("assessment:run") && { label: "Proposed findings", count: 5, oldest: "5 days", icon: Flag, tone: "orange", href: "/reviews?type=finding" },
+    allowed("assessment:run") && { label: "Proposed findings", count: 5, oldest: "5 days", icon: Flag, tone: "orange", href: "/reviews?type=finding" },
     canApprove && { label: "Outputs for approval", count: 2, oldest: "2 days", icon: FileCheck2, tone: "green", href: "/reports?status=in_review" },
   ].filter(Boolean) as { label: string; count: number; oldest: string; icon: typeof FileSearch; tone: string; href: string }[];
 
@@ -62,8 +63,8 @@ export default function HomePage() {
       {canManage && <Link href="/workspaces?create=true"><Plus />Create workspace</Link>}
       {canUpload && <Link href="/evidence?upload=true"><Upload />Upload mock documents</Link>}
       <Link href="/investigations?new=true"><Search />Start investigation</Link>
-      {persona.capabilities.includes("report:generate") && <Link href="/reports"><FileCheck2 />Draft report</Link>}
-      {persona.capabilities.includes("tenant:admin") && <Link href="/admin"><Database />Administration</Link>}
+      {allowed("report:generate") && <Link href="/reports"><FileCheck2 />Draft report</Link>}
+      {(allowed("tenant:admin") || persona.isGlobalAdmin) && <Link href="/admin"><Database />Administration</Link>}
     </div></section>
   </>;
 }

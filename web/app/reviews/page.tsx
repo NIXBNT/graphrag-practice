@@ -8,10 +8,10 @@ import { useApp } from "@/lib/app-context";
 const tabs = ["All reviews", "Candidate evidence", "Mappings", "Entity links", "Proposed findings", "Approvals"];
 
 export default function ReviewsPage() {
-  const { persona, data } = useApp();
+  const { persona, data, adminContext } = useApp();
   const [tab, setTab] = useState("All reviews");
-  const [selected, setSelected] = useState(data.queue.find((item) => persona.capabilities.includes(item.capability)));
-  const items = data.queue.filter((item) => persona.capabilities.includes(item.capability) && (tab === "All reviews" || item.kind.toLowerCase().includes(tab.split(" ")[0].toLowerCase()) || (tab === "Approvals" && item.kind.includes("approval"))));
+  const [selected, setSelected] = useState(data.queue.find((item) => Boolean(adminContext) || persona.capabilities.includes(item.capability)));
+  const items = data.queue.filter((item) => (Boolean(adminContext) || persona.capabilities.includes(item.capability)) && (tab === "All reviews" || item.kind.toLowerCase().includes(tab.split(" ")[0].toLowerCase()) || (tab === "Approvals" && item.kind.includes("approval"))));
   return <>
     <PageHeading eyebrow="Governed work queues" title="Reviews" description="Inspect exact evidence, history and pinned inputs before making an authorised decision. Summary cards never change governed state." />
     <div className="review-tabs" role="tablist" aria-label="Review types">{tabs.map((item) => <button role="tab" aria-selected={tab === item} onClick={() => setTab(item)} key={item}>{item}<span>{item === "All reviews" ? data.queue.length : data.queue.filter((q) => q.kind.toLowerCase().includes(item.split(" ")[0].toLowerCase())).length}</span></button>)}</div>

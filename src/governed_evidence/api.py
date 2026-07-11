@@ -4,11 +4,12 @@ from typing import Annotated, Any
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from governed_evidence.auth import (
     ADMIN,
+    ADMIN_CONTEXT_HEADER,
     APPROVE_REPORT,
     GENERATE_REPORT,
     INVESTIGATE,
@@ -17,9 +18,13 @@ from governed_evidence.auth import (
     UPLOAD_EVIDENCE,
     VIEW_AUDIT,
     VIEW_EVIDENCE,
+    AuthenticatedIdentity,
     Principal,
     assert_tenant,
+    authenticated_identity,
     current_principal,
+    decode_admin_context,
+    issue_admin_context,
     require,
 )
 from governed_evidence.config import get_settings
@@ -46,7 +51,15 @@ from governed_evidence.models import (
     Workspace,
 )
 from governed_evidence.parsing import resolve_locator
+from governed_evidence.projections import (
+    ProjectionUnavailable,
+    graph_neighbourhood,
+    projection_health,
+    rebuild_projection,
+    semantic_search,
+)
 from governed_evidence.schemas import (
+    AdminContextCreate,
     AnalysisOut,
     ApprovalCreate,
     AssessmentRunOut,
@@ -56,6 +69,7 @@ from governed_evidence.schemas import (
     FindingTransition,
     InvestigationCreate,
     JobOut,
+    ProjectionRebuildCreate,
     ReportCreate,
     ReportOut,
     SourceOut,
@@ -165,10 +179,134 @@ def bootstrap(principal: Principal = Depends(current_principal), db: Session = D
     return {
         "classification": tenant.classification,
         "tenant": TenantOut.model_validate(tenant),
-        "principal": {"user_id": principal.user_id, "capabilities": sorted(principal.capabilities)},
+        "principal": {
+            "user_id": principal.user_id,
+            "capabilities": sorted(principal.capabilities),
+            "global_admin": principal.is_global_admin,
+            "bypass_active": principal.bypass_active,
+            "admin_reason": principal.admin_reason,
+            "admin_context_id": principal.admin_context_id,
+        },
         "navigation": ["Home", "Evidence", "Workspaces", "Reviews", "Investigations", "Reports"],
         "environment_generation_id": generation_id,
     }
+
+
+def _require_global_admin(identity: AuthenticatedIdentity) -> None:
+    if not identity.is_global_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Signed global ADMIN claim required")
+
+
+def _admin_context_audit(
+    db: Session,
+    request: Request,
+    identity: AuthenticatedIdentity,
+    tenant_id: str,
+    action: str,
+    context_id: str | None,
+    reason: str | None,
+    extra: dict[str, Any] | None = None,
+) -> None:
+    db.add(
+        AuditEvent(
+            tenant_id=tenant_id,
+            actor_id=identity.user_id,
+            action=action,
+            resource_type="tenant",
+            resource_id=tenant_id,
+            correlation_id=request.state.correlation_id,
+            context={
+                "global_admin": True,
+                "context_id": context_id,
+                "reason": reason,
+                "target_tenant_id": tenant_id,
+                **(extra or {}),
+            },
+        )
+    )
+
+
+@app.get("/api/v1/admin/contexts/tenants", response_model=list[TenantOut])
+def global_admin_tenants(
+    request: Request,
+    identity: AuthenticatedIdentity = Depends(authenticated_identity),
+    db: Session = Depends(get_db),
+) -> list[Tenant]:
+    _require_global_admin(identity)
+    tenants = list(db.scalars(select(Tenant).order_by(Tenant.name)))
+    for tenant in tenants:
+        _admin_context_audit(db, request, identity, tenant.id, "admin.tenants.read", None, "Select tenant context")
+    db.commit()
+    return tenants
+
+
+@app.post("/api/v1/admin/contexts", status_code=status.HTTP_201_CREATED)
+def enter_global_admin_context(
+    payload: AdminContextCreate,
+    request: Request,
+    identity: AuthenticatedIdentity = Depends(authenticated_identity),
+    x_admin_context: str | None = Header(default=None, alias=ADMIN_CONTEXT_HEADER),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    _require_global_admin(identity)
+    tenant = db.get(Tenant, payload.tenant_id)
+    if not tenant:
+        raise _not_found()
+    previous: dict[str, object] | None = None
+    if x_admin_context:
+        previous = decode_admin_context(x_admin_context, identity, db)
+        _admin_context_audit(
+            db,
+            request,
+            identity,
+            str(previous["tenant_id"]),
+            "admin.context.switch",
+            str(previous["jti"]),
+            str(previous["reason"]),
+            {"new_target_tenant_id": tenant.id, "new_reason": payload.reason.strip()},
+        )
+    token, context_id, expires_at = issue_admin_context(identity, tenant.id, payload.reason.strip())
+    _admin_context_audit(
+        db,
+        request,
+        identity,
+        tenant.id,
+        "admin.context.enter",
+        context_id,
+        payload.reason.strip(),
+        {"previous_context_id": str(previous["jti"]) if previous else None},
+    )
+    db.commit()
+    return {
+        "context_token": token,
+        "context_id": context_id,
+        "tenant": TenantOut.model_validate(tenant),
+        "reason": payload.reason.strip(),
+        "expires_at": expires_at,
+        "classification": "MOCK DATA / NON-PRODUCTION",
+    }
+
+
+@app.post("/api/v1/admin/contexts/exit", status_code=status.HTTP_204_NO_CONTENT)
+def exit_global_admin_context(
+    request: Request,
+    identity: AuthenticatedIdentity = Depends(authenticated_identity),
+    x_admin_context: str = Header(alias=ADMIN_CONTEXT_HEADER),
+    db: Session = Depends(get_db),
+) -> Response:
+    _require_global_admin(identity)
+    context = decode_admin_context(x_admin_context, identity, db)
+    _admin_context_audit(
+        db,
+        request,
+        identity,
+        str(context["tenant_id"]),
+        "admin.context.exit",
+        str(context["jti"]),
+        str(context["reason"]),
+    )
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @app.get("/api/v1/tenants", response_model=list[TenantOut])
@@ -249,19 +387,21 @@ def reconcile_projections(
     )
     if existing:
         return existing
-    source_count = db.scalar(select(func.count(Source.id)).where(Source.tenant_id == principal.tenant_id)) or 0
-    claim_count = db.scalar(select(func.count(Claim.id)).where(Claim.tenant_id == principal.tenant_id)) or 0
+    before = projection_health(db, principal.tenant_id)
+    generation, rebuilt = rebuild_projection(db, principal.tenant_id)
+    after = projection_health(db, principal.tenant_id)
     job = Job(
         tenant_id=principal.tenant_id,
         kind="projection_reconcile",
         status="completed",
         progress=100,
-        payload={"backend": "postgres-ledger-direct"},
+        payload={"backend": "postgres-projection", "operation": "reconcile"},
         result={
-            "status": "consistent",
-            "projection_checkpoint": "ledger-direct-v1",
-            "source_count": source_count,
-            "claim_count": claim_count,
+            "status": after["status"],
+            "rebuilt": rebuilt,
+            "before": before,
+            "after": after,
+            "projection_checkpoint": generation.id,
         },
         idempotency_key=idempotency_key,
         correlation_id=request.state.correlation_id,
@@ -272,6 +412,66 @@ def reconcile_projections(
         db,
         principal,
         "projection.reconcile",
+        "tenant",
+        principal.tenant_id,
+        request.state.correlation_id,
+        job.result,
+    )
+    db.commit()
+    return job
+
+
+@app.post("/api/v1/admin/projections/rebuild", response_model=JobOut, status_code=status.HTTP_202_ACCEPTED)
+def rebuild_projections(
+    payload: ProjectionRebuildCreate,
+    request: Request,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    principal: Principal = Depends(require(ADMIN)),
+    db: Session = Depends(get_db),
+) -> Job:
+    if not idempotency_key:
+        raise HTTPException(status.HTTP_428_PRECONDITION_REQUIRED, "Idempotency-Key is required")
+    existing = db.scalar(
+        select(Job).where(
+            Job.tenant_id == principal.tenant_id,
+            Job.kind == "projection_rebuild",
+            Job.idempotency_key == idempotency_key,
+        )
+    )
+    if existing:
+        if existing.payload != payload.model_dump():
+            raise HTTPException(status.HTTP_409_CONFLICT, "Idempotency-Key was already used for another rebuild")
+        return existing
+    before = projection_health(db, principal.tenant_id)
+    generation, rebuilt = rebuild_projection(
+        db,
+        principal.tenant_id,
+        payload.model_id,
+        force=payload.force or before["status"] != "consistent",
+    )
+    after = projection_health(db, principal.tenant_id)
+    job = Job(
+        tenant_id=principal.tenant_id,
+        kind="projection_rebuild",
+        status="completed",
+        progress=100,
+        payload=payload.model_dump(),
+        result={
+            "status": after["status"],
+            "rebuilt": rebuilt,
+            "before": before,
+            "after": after,
+            "projection_checkpoint": generation.id,
+        },
+        idempotency_key=idempotency_key,
+        correlation_id=request.state.correlation_id,
+    )
+    db.add(job)
+    db.flush()
+    audit(
+        db,
+        principal,
+        "projection.rebuild",
         "tenant",
         principal.tenant_id,
         request.state.correlation_id,
@@ -303,6 +503,7 @@ async def upload_source(
     request: Request,
     file: Annotated[UploadFile, File()],
     stable_source_key: Annotated[str | None, Form()] = None,
+    site_id: Annotated[str | None, Form()] = None,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     principal: Principal = Depends(require(UPLOAD_EVIDENCE)),
     db: Session = Depends(get_db),
@@ -321,6 +522,7 @@ async def upload_source(
             stable_source_key,
             idempotency_key,
             request.state.correlation_id,
+            site_id,
         )
     except EvidenceAccessDenied as exc:
         raise HTTPException(status.HTTP_403_FORBIDDEN, str(exc)) from exc
@@ -770,27 +972,33 @@ def validate_citation(
     return {"validation_status": "valid" if resolved else "invalid", "preview": resolved["text"] if resolved else None}
 
 
+@app.get("/api/v1/projections/status")
+def projection_status(
+    principal: Principal = Depends(require(VIEW_EVIDENCE)), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    return projection_health(db, principal.tenant_id)
+
+
 @app.get("/api/v1/search")
 def search_evidence(
     request: Request,
     q: str = Query(min_length=2),
+    required_ledger_version: int | None = Query(default=None, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
     principal: Principal = Depends(require(VIEW_EVIDENCE)),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    source_ids = [source.id for source in visible_sources(db, principal)]
-    revision_ids = (
-        list(db.scalars(select(SourceRevision.id).where(SourceRevision.source_id.in_(source_ids))))
-        if source_ids
-        else []
-    )
-    claims = (
-        list(
-            db.scalars(select(Claim).where(Claim.tenant_id == principal.tenant_id, Claim.revision_id.in_(revision_ids)))
+    try:
+        generation, matches = semantic_search(
+            db,
+            principal,
+            q,
+            required_ledger_version=required_ledger_version,
+            limit=limit,
         )
-        if revision_ids
-        else []
-    )
-    matches = [claim for claim in claims if q.lower() in claim.value.get("text", "").lower()]
+    except ProjectionUnavailable as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "projection_unavailable", "health": exc.health}) from exc
+    matches = [(claim, score) for claim, score in matches if score > 0]
     audit(
         db,
         principal,
@@ -798,13 +1006,95 @@ def search_evidence(
         "tenant",
         principal.tenant_id,
         request.state.correlation_id,
-        {"query_length": len(q), "result_count": len(matches)},
+        {
+            "query_length": len(q),
+            "result_count": len(matches),
+            "projection_generation_id": generation.id,
+            "required_ledger_version": required_ledger_version,
+        },
     )
     db.commit()
     return {
-        "items": [_serialize(claim) for claim in matches[:50]],
+        "items": [_serialize(claim) | {"score": score} for claim, score in matches],
         "next_cursor": None,
-        "projection_checkpoint": "ledger-direct-v1",
+        "projection_checkpoint": {
+            "generation_id": generation.id,
+            "generation": generation.generation,
+            "ledger_version": generation.ledger_version,
+            "embedding_model_id": generation.embedding_model_id,
+        },
+    }
+
+
+@app.get("/api/v1/graph/neighbourhood")
+def graph_view(
+    request: Request,
+    start_type: str = Query(pattern="^(source|revision|claim)$"),
+    start_id: str = Query(min_length=1),
+    hops: int = Query(default=1, ge=0, le=3),
+    direction: str = Query(default="both", pattern="^(out|in|both)$"),
+    required_ledger_version: int | None = Query(default=None, ge=0),
+    principal: Principal = Depends(require(VIEW_EVIDENCE)),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    try:
+        generation, nodes, edges = graph_neighbourhood(
+            db,
+            principal,
+            start_type,
+            start_id,
+            hops,
+            direction,
+            required_ledger_version,
+        )
+    except ProjectionUnavailable as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, {"code": "projection_unavailable", "health": exc.health}) from exc
+    except (LookupError, ValueError) as exc:
+        raise _not_found() from exc
+    audit(
+        db,
+        principal,
+        "graph.explore",
+        start_type,
+        start_id,
+        request.state.correlation_id,
+        {
+            "hops": hops,
+            "direction": direction,
+            "node_count": len(nodes),
+            "edge_count": len(edges),
+            "projection_generation_id": generation.id,
+        },
+    )
+    db.commit()
+    return {
+        "nodes": [
+            {
+                "id": node.id,
+                "type": node.node_type,
+                "resource_id": node.resource_id,
+                "label": node.label,
+                "content_hash": node.content_hash,
+                "site_id": node.site_id,
+                "payload": node.payload,
+            }
+            for node in nodes
+        ],
+        "edges": [
+            {
+                "id": edge.id,
+                "from_node_id": edge.from_node_id,
+                "to_node_id": edge.to_node_id,
+                "relationship_type": edge.relationship_type,
+                "site_id": edge.site_id,
+            }
+            for edge in edges
+        ],
+        "projection_checkpoint": {
+            "generation_id": generation.id,
+            "generation": generation.generation,
+            "ledger_version": generation.ledger_version,
+        },
     }
 
 

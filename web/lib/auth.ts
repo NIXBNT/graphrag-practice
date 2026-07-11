@@ -69,6 +69,16 @@ export function getTokenTenantId() {
   } catch { return undefined; }
 }
 
+export function hasGlobalAdminClaim() {
+  try {
+    const token = getTokens()?.id_token; if (!token) return false;
+    const encoded = token.split(".")[1];
+    const payload = JSON.parse(atob(encoded.replaceAll("-", "+").replaceAll("_", "/"))) as Record<string, unknown>;
+    const claim = payload["custom:global_admin"];
+    return claim === true || (typeof claim === "string" && claim.toLowerCase() === "true");
+  } catch { return false; }
+}
+
 /** Used by the browser authentication gate to determine whether a session exists. */
 export function hasCognitoSession() { return Boolean(getTokens()); }
 

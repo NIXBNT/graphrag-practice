@@ -81,6 +81,7 @@ locals {
       { name = "SQS_QUEUE_URL", value = aws_sqs_queue.jobs.url },
       { name = "GRAPH_BACKEND", value = var.graph_backend },
       { name = "LLM_PROVIDER", value = var.llm_provider },
+      { name = "LLM_PROFILE", value = var.llm_provider == "openai" ? "live" : "fake" },
       { name = "EAGER_JOBS", value = "false" },
       { name = "OBJECT_STORE_PATH", value = "/tmp/governed-evidence" },
       { name = "OTEL_SERVICE_NAME", value = local.name },
@@ -90,7 +91,8 @@ locals {
     ],
     [for key, value in local.deployment_metadata : { name = key, value = value }]
   )
-  database_secret = [{ name = "DATABASE_URL", valueFrom = "${aws_secretsmanager_secret.database.arn}:url::" }]
+  database_secret      = [{ name = "DATABASE_URL", valueFrom = "${aws_secretsmanager_secret.database.arn}:url::" }]
+  admin_context_secret = [{ name = "ADMIN_CONTEXT_SIGNING_SECRET", valueFrom = aws_secretsmanager_secret.admin_context.arn }]
   provider_secrets = concat(
     var.llm_provider == "openai" ? [{ name = "OPENAI_API_KEY", valueFrom = "${aws_secretsmanager_secret.openai.arn}:api_key::" }] : [],
     var.graph_backend == "neo4j" ? [
@@ -137,7 +139,7 @@ resource "aws_ecs_task_definition" "api" {
         { name = "API_PORT", value = "8000" },
         { name = "CORS_ORIGINS", value = "https://${aws_cloudfront_distribution.main.domain_name}" }
       ])
-      secrets = concat(local.database_secret, local.provider_secrets)
+      secrets = concat(local.database_secret, local.admin_context_secret, local.provider_secrets)
       healthCheck = {
         command     = ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://localhost:8000/healthz\")'"]
         interval    = 30
@@ -173,7 +175,7 @@ resource "aws_ecs_task_definition" "worker" {
       essential   = true
       command     = ["uv", "run", "--no-sync", "python", "-m", "governed_evidence.worker"]
       environment = local.common_environment
-      secrets     = concat(local.database_secret, local.provider_secrets)
+      secrets     = concat(local.database_secret, local.admin_context_secret, local.provider_secrets)
       logConfiguration = {
         logDriver = "awslogs"
         options = {

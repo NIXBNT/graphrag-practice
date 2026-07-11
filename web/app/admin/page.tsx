@@ -5,8 +5,8 @@ import { Alert, PageHeading, Panel, SectionHeader, StatusBadge } from "@/compone
 import { useApp } from "@/lib/app-context";
 
 export default function AdminPage() {
-  const { persona } = useApp();
-  if (!persona.capabilities.includes("tenant:admin")) return <><PageHeading title="Administration" description="Tenant and platform administration requires an explicit administrative capability." /><Alert tone="warning" title="Access not available">Your current seeded identity has no administrative capability. This navigation area is normally hidden.</Alert></>;
+  const { persona, adminContext } = useApp();
+  if (!persona.capabilities.includes("tenant:admin") && !adminContext) return <><PageHeading title="Administration" description="Tenant and platform administration requires an explicit administrative capability." /><Alert tone="warning" title="Access not available">Your current seeded identity has no administrative capability. This navigation area is normally hidden.</Alert></>;
   return <>
     <PageHeading eyebrow="Mock-data environment operations" title="Administration" description="Tenant identity, effective access, projection diagnostics and controlled POC operations." actions={<button className="button"><RefreshCw size={15} />Refresh health</button>} />
     <Alert tone="warning" title="Global ADMIN session">Unrestricted access is a mock-data-only simplification unsuitable for real customer data. Tenant context and reason are recorded with every action.</Alert>

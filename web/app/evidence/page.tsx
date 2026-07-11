@@ -8,12 +8,12 @@ import { api } from "@/lib/api";
 import type { EvidenceSource } from "@/lib/types";
 
 export default function EvidencePage() {
-  const { persona, data, mode } = useApp();
+  const { persona, data, mode, adminContext } = useApp();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [uploadOpen, setUploadOpen] = useState(false);
   const [selected, setSelected] = useState<EvidenceSource>();
-  const canUpload = persona.capabilities.includes("evidence:upload");
+  const canUpload = Boolean(adminContext) || persona.capabilities.includes("evidence:upload");
   useEffect(() => {
     setUploadOpen(new URLSearchParams(window.location.search).has("upload") && canUpload);
   }, [canUpload]);

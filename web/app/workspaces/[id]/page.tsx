@@ -18,12 +18,12 @@ const results = [
 
 export default function WorkspaceDetail() {
   const params = useParams<{ id: string }>();
-  const { persona, data, mode } = useApp();
+  const { persona, data, mode, adminContext } = useApp();
   const workspace = data.workspaces.find((item) => item.id === params.id) ?? data.workspaces[0];
   const [tab, setTab] = useState("overview");
   const [running, setRunning] = useState(false);
   const [runDone, setRunDone] = useState(false);
-  const canRun = persona.capabilities.includes("assessment:run");
+  const canRun = Boolean(adminContext) || persona.capabilities.includes("assessment:run");
   const run = async () => { setRunning(true); try { if (mode === "live") await api.runAssessment(workspace.id, persona); else await new Promise((r) => setTimeout(r, 900)); setRunDone(true); setTab("results"); } finally { setRunning(false); } };
   return <>
     <Link href="/workspaces" className="back-link"><ArrowLeft size={15} />All workspaces</Link>

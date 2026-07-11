@@ -26,6 +26,7 @@ resource "aws_iam_role_policy" "ecs_execution_secrets" {
         Action = ["secretsmanager:GetSecretValue"]
         Resource = [
           aws_secretsmanager_secret.database.arn,
+          aws_secretsmanager_secret.admin_context.arn,
           aws_secretsmanager_secret.openai.arn,
           aws_secretsmanager_secret.neo4j.arn
         ]
@@ -96,4 +97,3 @@ resource "aws_iam_role_policy" "application" {
     ]
   })
 }
-

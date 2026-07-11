@@ -1,9 +1,10 @@
-import type { Persona, ErrorEnvelope, HomeSummary, Investigation, Paged, Report, Workspace, EvidenceSource } from "./types";
+import type { AdminContext, AdminTenant, Persona, ErrorEnvelope, HomeSummary, Investigation, Paged, Report, Workspace, EvidenceSource } from "./types";
 import { demoHome, investigations, reports, sources, workspaces } from "./demo-data";
 import { getBearerToken, getTokenTenantId, isCognitoMode } from "./auth";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE ?? "/api/v1";
 const FALLBACK_ENABLED = process.env.NEXT_PUBLIC_DEMO_FALLBACK !== "false";
+const ADMIN_CONTEXT_KEY = "governed-admin-context";
 
 export class ApiError extends Error {
   constructor(message: string, public status: number, public code = "request_failed", public correlationId?: string) {
@@ -20,14 +21,33 @@ function headersFor(options: RequestOptions): Headers {
   const bearerToken = getBearerToken();
   if (bearerToken) headers.set("Authorization", `Bearer ${bearerToken}`);
   const cognitoTenantId = getTokenTenantId();
-  if (isCognitoMode && cognitoTenantId) headers.set("X-Tenant-ID", cognitoTenantId);
+  const adminContext = readAdminContext();
+  if (adminContext) {
+    headers.set("X-Admin-Context", adminContext.context_token);
+    headers.set("X-Tenant-ID", adminContext.tenant.id);
+  } else if (isCognitoMode && cognitoTenantId) headers.set("X-Tenant-ID", cognitoTenantId);
   if (options.persona && !isCognitoMode) {
-    headers.set("X-Tenant-ID", "tenant-demo");
-    headers.set("X-User-ID", `${options.persona.id}-demo`);
-    headers.set("X-Capabilities", options.persona.capabilities.join(","));
+    if (options.persona.isGlobalAdmin) {
+      headers.set("X-User-ID", "operator-demo");
+      headers.set("X-Global-Admin", "true");
+    } else {
+      headers.set("X-Tenant-ID", "tenant-demo");
+      headers.set("X-User-ID", `${options.persona.id}-demo`);
+      headers.set("X-Capabilities", options.persona.capabilities.join(","));
+    }
   }
   if (options.idempotencyKey) headers.set("Idempotency-Key", options.idempotencyKey);
   return headers;
+}
+
+export function readAdminContext(): AdminContext | undefined {
+  if (typeof window === "undefined") return undefined;
+  try { const value = sessionStorage.getItem(ADMIN_CONTEXT_KEY); return value ? JSON.parse(value) as AdminContext : undefined; } catch { return undefined; }
+}
+
+export function storeAdminContext(context?: AdminContext) {
+  if (context) sessionStorage.setItem(ADMIN_CONTEXT_KEY, JSON.stringify(context));
+  else sessionStorage.removeItem(ADMIN_CONTEXT_KEY);
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -92,11 +112,17 @@ export const api = {
   runAssessment: (workspaceId: string, persona: Persona) => request<Record<string, unknown>>(`/workspaces/${encodeURIComponent(workspaceId)}/assessment-runs`, { method: "POST", body: JSON.stringify({}), persona, idempotencyKey: crypto.randomUUID() }),
   createInvestigation: (question: string, workspaceId: string, _baselineId: string, persona: Persona) => request<Record<string, unknown>>("/investigations", { method: "POST", body: JSON.stringify({ question, workspace_id: workspaceId }), persona, idempotencyKey: crypto.randomUUID() }).then((item) => normaliseInvestigation(item)),
   approveReport: (reportId: string, comment: string, persona: Persona) => request<Record<string, unknown>>(`/reports/${encodeURIComponent(reportId)}/approve`, { method: "POST", body: JSON.stringify({ comment }), persona, idempotencyKey: crypto.randomUUID() }),
+  adminTenants: (persona: Persona) => request<AdminTenant[]>("/admin/contexts/tenants", { persona }),
+  enterAdminContext: (tenantId: string, reason: string, persona: Persona) => request<AdminContext>("/admin/contexts", { method: "POST", body: JSON.stringify({ tenant_id: tenantId, reason }), persona }),
+  exitAdminContext: (persona: Persona) => request<void>("/admin/contexts/exit", { method: "POST", persona }),
 };
 
 export type ResourceResult<T> = { data: T; mode: "live" | "demo"; error?: string; correlationId?: string };
 
 export async function loadResources(persona: Persona): Promise<ResourceResult<HomeSummary>> {
+  if (persona.isGlobalAdmin && !readAdminContext()) {
+    return { data: { ...demoHome, queue: [], workspaces: [], sources: [], investigations: [], correlation_id: "no-admin-context" }, mode: "live" };
+  }
   try {
     const bootstrap = await api.bootstrap(persona);
     const homePayload = (bootstrap.homepage ?? bootstrap) as Partial<HomeSummary>;

@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
-import { Bell, BookOpen, BriefcaseBusiness, ChevronDown, CircleHelp, FileCheck2, Files, FlaskConical, Home, Menu, Search, Settings, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Bell, BookOpen, BriefcaseBusiness, ChevronDown, CircleHelp, FileCheck2, Files, FlaskConical, Home, LogOut, Menu, Search, Settings, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { personas } from "@/lib/demo-data";
 import type { Capability } from "@/lib/types";
@@ -21,11 +21,13 @@ const nav: { href: string; label: string; icon: typeof Home; capability?: Capabi
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { persona, setPersona, data, mode, notice } = useApp();
+  const { persona, setPersona, data, mode, notice, adminContext, exitAdminContext } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [choosingContext, setChoosingContext] = useState(false);
+  const hasCapability = (capability: Capability) => Boolean(adminContext) || persona.capabilities.includes(capability);
   const visibleNav = nav.filter((item) => item.label === "Reviews"
-    ? persona.capabilities.some((capability) => ["evidence:upload", "assessment:run", "report:approve"].includes(capability))
-    : !item.capability || persona.capabilities.includes(item.capability));
+    ? Boolean(adminContext) || persona.capabilities.some((capability) => ["evidence:upload", "assessment:run", "report:approve"].includes(capability))
+    : !item.capability || hasCapability(item.capability));
 
   return (
     <div className="application-shell">
@@ -34,11 +36,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <strong>MOCK DATA / NON-PRODUCTION</strong>
         <span>Fictional laboratory records for demonstration only. Not affiliated with CSIRO or BMTF.</span>
       </div>
-      {persona.isGlobalAdmin && <div className="admin-banner" role="alert"><ShieldCheck size={18} /><strong>ADMIN — unrestricted mock-data access</strong><span>Active tenant: Southern Biomaterials Labs · Reason: POC operation and review</span></div>}
+      {persona.isGlobalAdmin && adminContext && <div className="admin-banner" role="alert"><ShieldCheck size={18} /><strong>ADMIN — unrestricted mock-data access</strong><span>Active tenant: {adminContext.tenant.name} · Reason: {adminContext.reason}</span><div className="admin-banner-actions"><button onClick={() => setChoosingContext(true)}>Switch</button><button onClick={() => void exitAdminContext()}><LogOut size={13} />Exit</button></div></div>}
       <header className="topbar">
         <button className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu /></button>
         <Link href="/" className="brand" aria-label="Governed Evidence home"><span className="brand-mark" aria-hidden="true">G</span><span>Governed<br />Evidence</span></Link>
-        <div className="tenant-context"><strong>{persona.tenant}</strong><span>{persona.site}</span></div>
+        <div className="tenant-context"><strong>{adminContext?.tenant.name ?? persona.tenant}</strong><span>{adminContext ? "ADMIN bypass active" : persona.site}</span></div>
         <label className="global-search"><Search size={17} aria-hidden="true" /><span className="sr-only">Search governed evidence</span><input type="search" placeholder="Search evidence, workspaces, findings…" /><kbd>⌘ K</kbd></label>
         <div className="top-actions">
           <span className={`api-mode api-mode-${mode}`} title={notice ?? "API connection status"}>{mode === "live" ? "Live API" : mode === "loading" ? "Connecting" : "Seeded demo"}</span>
@@ -62,7 +64,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <nav>
             {visibleNav.map((item) => {
               const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-              return <Link key={item.href} href={item.href} className={active ? "active" : ""} aria-current={active ? "page" : undefined} onClick={() => setMobileOpen(false)}><item.icon size={19} /><span>{item.label}</span>{item.label === "Reviews" && <b>{data.queue.filter((task) => persona.capabilities.includes(task.capability)).length}</b>}</Link>;
+              return <Link key={item.href} href={item.href} className={active ? "active" : ""} aria-current={active ? "page" : undefined} onClick={() => setMobileOpen(false)}><item.icon size={19} /><span>{item.label}</span>{item.label === "Reviews" && <b>{data.queue.filter((task) => Boolean(adminContext) || persona.capabilities.includes(task.capability)).length}</b>}</Link>;
             })}
           </nav>
           <div className="sidebar-foot"><FileCheck2 size={17} /><span>Environment<br /><strong>POC · AU</strong></span></div>
@@ -70,9 +72,23 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {mobileOpen && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
         <main id="main-content" className="main-content" tabIndex={-1}>
           {notice && <div className="demo-notice" role="status"><strong>Seeded demo fallback</strong><span>{notice}</span></div>}
-          {children}
+          {persona.isGlobalAdmin && (!adminContext || choosingContext)
+            ? <AdminContextChooser switching={Boolean(adminContext)} onCancel={adminContext ? () => setChoosingContext(false) : undefined} onEntered={() => setChoosingContext(false)} />
+            : children}
         </main>
       </div>
     </div>
   );
+}
+
+function AdminContextChooser({ switching, onCancel, onEntered }: { switching: boolean; onCancel?: () => void; onEntered: () => void }) {
+  const { adminTenants, loadAdminTenants, enterAdminContext } = useApp();
+  const [tenantId, setTenantId] = useState("");
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { void loadAdminTenants().catch((problem: Error) => setError(problem.message)); }, [loadAdminTenants]);
+  useEffect(() => { if (!tenantId && adminTenants[0]) setTenantId(adminTenants[0].id); }, [adminTenants, tenantId]);
+  const enter = async () => { setBusy(true); setError(""); try { await enterAdminContext(tenantId, reason.trim()); onEntered(); } catch (problem) { setError(problem instanceof Error ? problem.message : "Context entry failed"); } finally { setBusy(false); } };
+  return <section className="admin-context-card" aria-labelledby="admin-context-title"><span className="admin-context-icon"><ShieldCheck /></span><p className="eyebrow">Global platform operator</p><h1 id="admin-context-title">{switching ? "Switch tenant context" : "Enter a tenant context"}</h1><p>Global ADMIN has no implicit access to tenant data. Select one mock-data tenant and record a reason before the bypass can be used. Context entry, every bypass request, switching and exit are audited.</p><div className="admin-context-warning"><strong>Unrestricted mock-data access only</strong><span>This POC simplification is unsuitable for real customer data.</span></div><div className="field-grid"><label className="field">Target tenant<select value={tenantId} onChange={(event) => setTenantId(event.target.value)}><option value="">Select a tenant…</option>{adminTenants.map((tenant) => <option key={tenant.id} value={tenant.id}>{tenant.name} · {tenant.id}</option>)}</select></label><label className="field span-2">Access reason<textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="For example: investigate projection incident INC-1042" /></label></div>{error && <p className="form-error" role="alert">{error}</p>}<div className="admin-context-controls">{onCancel && <button className="button" onClick={onCancel}>Cancel</button>}<button className="button button-primary" disabled={!tenantId || reason.trim().length < 8 || busy} onClick={() => void enter()}>{busy ? "Recording context…" : switching ? "Audit and switch" : "Audit and enter"}</button></div></section>;
 }

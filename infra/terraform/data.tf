@@ -3,6 +3,11 @@ resource "random_password" "database" {
   special = false
 }
 
+resource "random_password" "admin_context" {
+  length  = 64
+  special = false
+}
+
 resource "aws_db_subnet_group" "main" {
   name       = local.name
   subnet_ids = aws_subnet.private[*].id
@@ -66,6 +71,18 @@ resource "aws_secretsmanager_secret_version" "database" {
     database = aws_db_instance.postgres.db_name
     url      = "postgresql+psycopg://${aws_db_instance.postgres.username}:${random_password.database.result}@${aws_db_instance.postgres.address}:${aws_db_instance.postgres.port}/${aws_db_instance.postgres.db_name}?sslmode=require"
   })
+}
+
+resource "aws_secretsmanager_secret" "admin_context" {
+  name                    = "${local.name}/admin-context-signing"
+  description             = "Server-only signing key for short-lived global ADMIN tenant contexts."
+  kms_key_id              = aws_kms_key.application.arn
+  recovery_window_in_days = 7
+}
+
+resource "aws_secretsmanager_secret_version" "admin_context" {
+  secret_id     = aws_secretsmanager_secret.admin_context.id
+  secret_string = random_password.admin_context.result
 }
 
 resource "aws_secretsmanager_secret" "openai" {

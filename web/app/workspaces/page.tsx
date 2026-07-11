@@ -7,10 +7,10 @@ import { PageHeading, Panel, StatusBadge } from "@/components/ui";
 import { useApp } from "@/lib/app-context";
 
 export default function WorkspacesPage() {
-  const { persona, data } = useApp();
+  const { persona, data, adminContext } = useApp();
   const [query, setQuery] = useState("");
   const [create, setCreate] = useState(false);
-  const canManage = persona.capabilities.includes("workspace:manage");
+  const canManage = Boolean(adminContext) || persona.capabilities.includes("workspace:manage");
   useEffect(() => { if (new URLSearchParams(window.location.search).has("create") && canManage) setCreate(true); }, [canManage]);
   const visible = useMemo(() => data.workspaces.filter((w) => `${w.name} ${w.purpose} ${w.site}`.toLowerCase().includes(query.toLowerCase())), [data.workspaces, query]);
   return <>

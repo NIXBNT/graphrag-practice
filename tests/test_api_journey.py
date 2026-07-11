@@ -298,6 +298,18 @@ def test_admin_reset_archives_history_and_projection_reconcile_is_audited(
     client, assessor_headers, monkeypatch, tmp_path
 ):
     monkeypatch.setattr(get_settings(), "object_store_path", str(tmp_path))
+    global_headers = {"X-User-ID": "operator-demo", "X-Global-Admin": "true"}
+    context = client.post(
+        "/api/v1/admin/contexts",
+        headers=global_headers,
+        json={"tenant_id": "tenant-demo", "reason": "Exercise governed reset and projection recovery"},
+    )
+    assert context.status_code == 201, context.text
+    admin_headers = {
+        **global_headers,
+        "X-Tenant-ID": "tenant-demo",
+        "X-Admin-Context": context.json()["context_token"],
+    }
     viewer = {"X-Tenant-ID": "tenant-demo", "X-User-ID": "viewer-demo"}
     assert (
         client.post(
@@ -308,15 +320,16 @@ def test_admin_reset_archives_history_and_projection_reconcile_is_audited(
     )
     projection = client.post(
         "/api/v1/admin/projections/reconcile",
-        headers={"X-Tenant-ID": "tenant-demo", "X-User-ID": "admin-demo", "Idempotency-Key": "projection-1"},
+        headers={**admin_headers, "Idempotency-Key": "projection-1"},
     )
     assert projection.status_code == 202
-    assert projection.json()["result"]["projection_checkpoint"] == "ledger-direct-v1"
+    assert projection.json()["result"]["status"] == "consistent"
+    assert projection.json()["result"]["projection_checkpoint"]
 
     before_generation = client.get("/api/v1/bootstrap", headers=assessor_headers).json()["environment_generation_id"]
     reset = client.post(
         "/api/v1/admin/environment-reset",
-        headers={"X-Tenant-ID": "tenant-demo", "X-User-ID": "admin-demo", "Idempotency-Key": "reset-1"},
+        headers={**admin_headers, "Idempotency-Key": "reset-1"},
         json={"confirmation": "RESET MOCK ENVIRONMENT"},
     )
     assert reset.status_code == 202, reset.text
@@ -333,7 +346,7 @@ def test_admin_reset_archives_history_and_projection_reconcile_is_audited(
 
     replay = client.post(
         "/api/v1/admin/environment-reset",
-        headers={"X-Tenant-ID": "tenant-demo", "X-User-ID": "admin-demo", "Idempotency-Key": "reset-1"},
+        headers={**admin_headers, "Idempotency-Key": "reset-1"},
         json={"confirmation": "RESET MOCK ENVIRONMENT"},
     )
     assert replay.status_code == 202
