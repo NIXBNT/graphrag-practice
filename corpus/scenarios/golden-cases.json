@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "release": "2026.07.1",
+  "classification": "MOCK DATA / NON-PRODUCTION",
+  "workspaces": [
+    {
+      "key": "equipment-governance",
+      "name": "Equipment Calibration Governance",
+      "purpose": "Identify calibration gaps in shared equipment records.",
+      "template": "equipment-governance",
+      "artifact_ids": ["demo-calibrations"],
+      "prompt": "Which instrument has a calibration gap?",
+      "expected_rule": "equipment-calibration",
+      "expected_status": "not_satisfied",
+      "expected_sources": ["demo-calibrations"],
+      "expected_terms": ["INST-007", "status=GAP"]
+    },
+    {
+      "key": "material-traceability",
+      "name": "Coating Material Traceability",
+      "purpose": "Reconcile coating procedure status and recorded material lots.",
+      "template": "material-traceability",
+      "artifact_ids": ["demo-coating-sop-v1", "demo-coating-sop-v2", "demo-formulations", "demo-deviation-oos"],
+      "prompt": "Which records disagree about material lot LOT-POLY-042?",
+      "expected_rule": "material-lot-consistency",
+      "expected_status": "not_satisfied",
+      "expected_sources": ["demo-formulations", "demo-deviation-oos"],
+      "expected_terms": ["LOT-POLY-042", "LOT-POLY-042A"]
+    },
+    {
+      "key": "biological-evaluation",
+      "name": "Assay Deviation Review",
+      "purpose": "Trace out-of-specification assays to deviations and approval timing.",
+      "template": "biological-evaluation",
+      "artifact_ids": ["demo-assays", "demo-deviation-oos", "demo-late-approval"],
+      "prompt": "What evidence links OOS assay ASSAY-004 to a deviation?",
+      "expected_rule": "oos-deviation",
+      "expected_status": "not_satisfied",
+      "expected_sources": ["demo-assays", "demo-deviation-oos"],
+      "expected_terms": ["ASSAY-004", "status=\"OOS\"", "Deviation DEV-004"]
+    },
+    {
+      "key": "approval-timing",
+      "name": "Approval Timing Review",
+      "purpose": "Verify whether approval was completed on time.",
+      "template": "approval-timing",
+      "artifact_ids": ["demo-deviation-oos", "demo-late-approval"],
+      "prompt": "Was approval timely?",
+      "expected_rule": "approval-timeliness",
+      "expected_status": "not_satisfied",
+      "expected_sources": ["demo-late-approval"],
+      "expected_terms": ["Approval was late by 3 days"]
+    }
+  ],
+  "additional_prompts": [
+    {
+      "workspace": "material-traceability",
+      "prompt": "Which coating SOP is active and which is superseded?",
+      "expected_sources": ["demo-coating-sop-v1", "demo-coating-sop-v2"],
+      "expected_terms": ["Status: SUPERSEDED", "Status: ACTIVE"]
+    },
+    {
+      "workspace": "biological-evaluation",
+      "prompt": "Who performed the second review?",
+      "expected_sources": [],
+      "expected_terms": [],
+      "unsupported": true
+    }
+  ]
+}

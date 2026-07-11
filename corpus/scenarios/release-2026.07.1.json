@@ -5,25 +5,25 @@
   "programme": "Fictional antimicrobial-coated polymer catheter prototype; materials R&D and non-clinical in-vitro evaluation only",
   "tenants": [
     {
-      "id": "tenant-demo-northstar",
+      "id": "tenant-demo",
       "name": "Northstar Materials Research (Fictional)",
       "sites": ["Harbour Polymer Laboratory", "Ranges Biointerface Laboratory"],
       "artifact_prefix": "demo",
       "records": {
-        "formulations": 50,
-        "calibrations": 500,
-        "assays": 30
+        "formulations": 8,
+        "calibrations": 20,
+        "assays": 8
       }
     },
     {
-      "id": "tenant-isolation-orbit",
+      "id": "tenant-isolation",
       "name": "Orbit Materials Research (Fictional)",
       "sites": ["Harbour Polymer Laboratory"],
       "artifact_prefix": "isolation",
       "records": {
-        "formulations": 20,
-        "calibrations": 24,
-        "assays": 20
+        "formulations": 8,
+        "calibrations": 12,
+        "assays": 8
       }
     }
   ],
@@ -37,4 +37,3 @@
     "corrected-parse-baseline-review"
   ]
 }
-

@@ -58,6 +58,15 @@ from governed_evidence.projections import (
     rebuild_projection,
     semantic_search,
 )
+from governed_evidence.read_models import (
+    homepage,
+    principal_summary,
+    source_summary,
+    visible_investigation_summaries,
+    visible_report_summaries,
+    visible_workspace_summaries,
+    workspace_summary,
+)
 from governed_evidence.schemas import (
     AdminContextCreate,
     AnalysisOut,
@@ -179,17 +188,16 @@ def bootstrap(principal: Principal = Depends(current_principal), db: Session = D
     return {
         "classification": tenant.classification,
         "tenant": TenantOut.model_validate(tenant),
-        "principal": {
-            "user_id": principal.user_id,
-            "capabilities": sorted(principal.capabilities),
-            "global_admin": principal.is_global_admin,
-            "bypass_active": principal.bypass_active,
-            "admin_reason": principal.admin_reason,
-            "admin_context_id": principal.admin_context_id,
-        },
+        "principal": principal_summary(db, principal),
         "navigation": ["Home", "Evidence", "Workspaces", "Reviews", "Investigations", "Reports"],
         "environment_generation_id": generation_id,
+        "homepage": homepage(db, principal),
     }
+
+
+@app.get("/api/v1/homepage")
+def get_homepage(principal: Principal = Depends(current_principal), db: Session = Depends(get_db)) -> dict[str, Any]:
+    return homepage(db, principal)
 
 
 def _require_global_admin(identity: AuthenticatedIdentity) -> None:
@@ -493,7 +501,7 @@ def list_sources(
         sources = [source for source in sources if source.id > cursor]
     page = sources[:limit]
     return {
-        "items": [SourceOut.model_validate(source) for source in page],
+        "items": [source_summary(db, source) for source in page],
         "next_cursor": page[-1].id if len(sources) > limit else None,
     }
 
@@ -615,9 +623,18 @@ def job_status(job_id: str, principal: Principal = Depends(current_principal), d
 
 @app.get("/api/v1/workspaces")
 def list_workspaces(principal: Principal = Depends(current_principal), db: Session = Depends(get_db)) -> dict[str, Any]:
-    items = list(db.scalars(select(Workspace).where(Workspace.tenant_id == principal.tenant_id)))
-    items = [item for item in items if not item.member_user_ids or principal.user_id in item.member_user_ids]
-    return {"items": [WorkspaceOut.model_validate(item) for item in items], "next_cursor": None}
+    return {"items": visible_workspace_summaries(db, principal), "next_cursor": None}
+
+
+@app.get("/api/v1/workspaces/{workspace_id}/summary")
+def get_workspace_summary(
+    workspace_id: str, principal: Principal = Depends(current_principal), db: Session = Depends(get_db)
+) -> dict[str, Any]:
+    workspace = db.get(Workspace, workspace_id)
+    if not workspace:
+        raise _not_found()
+    _assert_workspace_membership(workspace, principal)
+    return workspace_summary(db, workspace)
 
 
 @app.post("/api/v1/workspaces", response_model=WorkspaceOut, status_code=status.HTTP_201_CREATED)
@@ -885,20 +902,7 @@ def transition_finding(
 
 @app.get("/api/v1/investigations")
 def investigations(principal: Principal = Depends(current_principal), db: Session = Depends(get_db)) -> dict[str, Any]:
-    workspace_ids = [
-        workspace.id
-        for workspace in db.scalars(select(Workspace).where(Workspace.tenant_id == principal.tenant_id))
-        if not workspace.member_user_ids or principal.user_id in workspace.member_user_ids
-    ]
-    items = db.scalars(
-        select(AnalysisResponse)
-        .where(
-            AnalysisResponse.tenant_id == principal.tenant_id,
-            AnalysisResponse.workspace_id.in_(workspace_ids),
-        )
-        .order_by(AnalysisResponse.created_at.desc())
-    )
-    return {"items": [AnalysisOut.model_validate(item) for item in items], "next_cursor": None}
+    return {"items": visible_investigation_summaries(db, principal), "next_cursor": None}
 
 
 @app.post("/api/v1/investigations", response_model=AnalysisOut, status_code=201)
@@ -1100,17 +1104,7 @@ def graph_view(
 
 @app.get("/api/v1/reports")
 def reports(principal: Principal = Depends(current_principal), db: Session = Depends(get_db)) -> dict[str, Any]:
-    workspace_ids = [
-        workspace.id
-        for workspace in db.scalars(select(Workspace).where(Workspace.tenant_id == principal.tenant_id))
-        if not workspace.member_user_ids or principal.user_id in workspace.member_user_ids
-    ]
-    items = db.scalars(
-        select(ReportVersion)
-        .where(ReportVersion.tenant_id == principal.tenant_id, ReportVersion.workspace_id.in_(workspace_ids))
-        .order_by(ReportVersion.created_at.desc())
-    )
-    return {"items": [ReportOut.model_validate(item) for item in items], "next_cursor": None}
+    return {"items": visible_report_summaries(db, principal), "next_cursor": None}
 
 
 @app.post("/api/v1/reports", response_model=ReportOut, status_code=201)

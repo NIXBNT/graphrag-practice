@@ -5,24 +5,24 @@
         "out-of-specification-with-deviation"
       ],
       "artifact_id": "demo-assays",
-      "bytes": 6371,
+      "bytes": 1671,
       "classification": "MOCK DATA / NON-PRODUCTION",
       "format": "json",
       "path": "demo/assays.json",
-      "sha256": "3eb29acee5de806fe8a4bc951b288cd710c762303e2e1046dc9edeec5a7f326e",
-      "tenant_id": "tenant-demo-northstar"
+      "sha256": "454e6d09ed997d8179ead7efa531865d07ac5a2ed646a0502af3238eabab4329",
+      "tenant_id": "tenant-demo"
     },
     {
       "anomalies": [
         "equipment-calibration-gap"
       ],
       "artifact_id": "demo-calibrations",
-      "bytes": 16563,
+      "bytes": 5506,
       "classification": "MOCK DATA / NON-PRODUCTION",
       "format": "xlsx",
       "path": "demo/calibration-register.xlsx",
-      "sha256": "e449175c214ce543296e249111ce295caf84b897bbffbc4ffb2ac40c5308b960",
-      "tenant_id": "tenant-demo-northstar"
+      "sha256": "862af08926e8d308c29e5f3034cb37207049cb4d9d3d1614c3a09223a56942fc",
+      "tenant_id": "tenant-demo"
     },
     {
       "anomalies": [
@@ -34,7 +34,7 @@
       "format": "pdf",
       "path": "demo/coating-sop-v1.pdf",
       "sha256": "964c9069ad391842fa9725e4dc3f9b8a7de0897c78e49e5ffccfcb30ab719d5f",
-      "tenant_id": "tenant-demo-northstar"
+      "tenant_id": "tenant-demo"
     },
     {
       "anomalies": [
@@ -47,7 +47,7 @@
       "format": "pdf",
       "path": "demo/coating-sop-v2.pdf",
       "sha256": "6bbeedd7f5475d69ec6c98ebc113bbb83a35e38d01ddc1914a18db877d2b0539",
-      "tenant_id": "tenant-demo-northstar"
+      "tenant_id": "tenant-demo"
     },
     {
       "anomalies": [
@@ -60,19 +60,19 @@
       "format": "docx",
       "path": "demo/deviation-oos.docx",
       "sha256": "5dc1b725c3bd77d00c6d5b2cf84841ccf817863cca4bbe4256b1b4f6f0333277",
-      "tenant_id": "tenant-demo-northstar"
+      "tenant_id": "tenant-demo"
     },
     {
       "anomalies": [
         "material-lot-mismatch"
       ],
       "artifact_id": "demo-formulations",
-      "bytes": 3160,
+      "bytes": 476,
       "classification": "MOCK DATA / NON-PRODUCTION",
       "format": "csv",
       "path": "demo/formulations.csv",
-      "sha256": "f101873ce92b200c297e78b2bbb9ea6472fdcec1730757304e370aec845722ee",
-      "tenant_id": "tenant-demo-northstar"
+      "sha256": "a0e4dde17bc6f89c2994daac45754ff73fa669c575994acb1217367ad8452dac",
+      "tenant_id": "tenant-demo"
     },
     {
       "anomalies": [
@@ -84,27 +84,27 @@
       "format": "eml",
       "path": "demo/approval.eml",
       "sha256": "65af0781b691b0fb88da135a55940c2003d4f3ee96dcbec92087b28eb06a8234",
-      "tenant_id": "tenant-demo-northstar"
+      "tenant_id": "tenant-demo"
     },
     {
       "anomalies": [],
       "artifact_id": "isolation-assays",
-      "bytes": 4292,
+      "bytes": 1712,
       "classification": "MOCK DATA / NON-PRODUCTION",
       "format": "json",
       "path": "isolation/assays.json",
-      "sha256": "d8e3b12ad248925946c0c1689a54ea2403dc3df08aa1a649b92441f459080ba4",
-      "tenant_id": "tenant-isolation-orbit"
+      "sha256": "45285c964a0291e4c5d586bdf2d7a1e3a87e8ab4f440f5c1a75ac6b076dc5a70",
+      "tenant_id": "tenant-isolation"
     },
     {
       "anomalies": [],
       "artifact_id": "isolation-calibrations",
-      "bytes": 5620,
+      "bytes": 5307,
       "classification": "MOCK DATA / NON-PRODUCTION",
       "format": "xlsx",
       "path": "isolation/calibration-register.xlsx",
-      "sha256": "57d97483a145ec11c8e63002b76dae2fdbea3e4f6a30513beef5f3f4ffcbf9f3",
-      "tenant_id": "tenant-isolation-orbit"
+      "sha256": "99e2c41a8a79699d3bfcc7377507154a434563865caf21301248355ce41f1f5d",
+      "tenant_id": "tenant-isolation"
     },
     {
       "anomalies": [],
@@ -114,7 +114,7 @@
       "format": "pdf",
       "path": "isolation/coating-sop-v1.pdf",
       "sha256": "3b66a1867d972ac35d1f39ce48319aa537049afab4729dc996658272abb93558",
-      "tenant_id": "tenant-isolation-orbit"
+      "tenant_id": "tenant-isolation"
     },
     {
       "anomalies": [],
@@ -124,7 +124,7 @@
       "format": "pdf",
       "path": "isolation/coating-sop-v2.pdf",
       "sha256": "9ce2e696e8551ff26b6898895f35671d5bc3517801a4bb574b760b525459403b",
-      "tenant_id": "tenant-isolation-orbit"
+      "tenant_id": "tenant-isolation"
     },
     {
       "anomalies": [],
@@ -134,17 +134,17 @@
       "format": "docx",
       "path": "isolation/deviation-oos.docx",
       "sha256": "6771c873e2d5ff22783ca64fc51e5f50607ae19a29d4b73de81736911fe53c12",
-      "tenant_id": "tenant-isolation-orbit"
+      "tenant_id": "tenant-isolation"
     },
     {
       "anomalies": [],
       "artifact_id": "isolation-formulations",
-      "bytes": 1319,
+      "bytes": 515,
       "classification": "MOCK DATA / NON-PRODUCTION",
       "format": "csv",
       "path": "isolation/formulations.csv",
-      "sha256": "f32ec14640d9e120a95eb955141b4f3a48b1967c1d2ab0c387b64770a26167da",
-      "tenant_id": "tenant-isolation-orbit"
+      "sha256": "47df93f0d3b8519545644041cbf2bc0c37e55acfe7a3c65aa9ac37ccbed3698d",
+      "tenant_id": "tenant-isolation"
     },
     {
       "anomalies": [],
@@ -154,12 +154,12 @@
       "format": "eml",
       "path": "isolation/approval.eml",
       "sha256": "6d0c15a790a4f60fa8022c16be618ed066df91b945b3f34cbe18e8000568d50f",
-      "tenant_id": "tenant-isolation-orbit"
+      "tenant_id": "tenant-isolation"
     }
   ],
   "classification": "MOCK DATA / NON-PRODUCTION",
   "expectations_sha256": "523ff9415afb7d53cd80de198b32ca7c93cac78cb5765b644de51fb00ab18fe0",
   "release": "2026.07.1",
-  "scenario_sha256": "b1d8a5ecc7bdd438271f4725bfc34bbf70c6df009a669547e442d14e95deacb1",
+  "scenario_sha256": "940b0bbb75cf7157f0cfd3bc3d625125eb7e0c4c4dfd0fb5305d514b4eb7732f",
   "seed": 20260701
 }

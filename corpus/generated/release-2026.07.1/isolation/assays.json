@@ -7,7 +7,7 @@
       "result": 94.0,
       "specification_min": 90.0,
       "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
+      "tenant_id": "tenant-isolation"
     },
     {
       "assay_id": "ASSAY-002",
@@ -15,7 +15,7 @@
       "result": 95.0,
       "specification_min": 90.0,
       "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
+      "tenant_id": "tenant-isolation"
     },
     {
       "assay_id": "ASSAY-003",
@@ -23,7 +23,7 @@
       "result": 96.0,
       "specification_min": 90.0,
       "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
+      "tenant_id": "tenant-isolation"
     },
     {
       "assay_id": "ASSAY-004",
@@ -31,7 +31,7 @@
       "result": 97.0,
       "specification_min": 90.0,
       "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
+      "tenant_id": "tenant-isolation"
     },
     {
       "assay_id": "ASSAY-005",
@@ -39,7 +39,7 @@
       "result": 93.0,
       "specification_min": 90.0,
       "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
+      "tenant_id": "tenant-isolation"
     },
     {
       "assay_id": "ASSAY-006",
@@ -47,7 +47,7 @@
       "result": 94.0,
       "specification_min": 90.0,
       "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
+      "tenant_id": "tenant-isolation"
     },
     {
       "assay_id": "ASSAY-007",
@@ -55,7 +55,7 @@
       "result": 95.0,
       "specification_min": 90.0,
       "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
+      "tenant_id": "tenant-isolation"
     },
     {
       "assay_id": "ASSAY-008",
@@ -63,103 +63,7 @@
       "result": 96.0,
       "specification_min": 90.0,
       "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
-    },
-    {
-      "assay_id": "ASSAY-009",
-      "endpoint": "catheter surface assay",
-      "result": 97.0,
-      "specification_min": 90.0,
-      "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
-    },
-    {
-      "assay_id": "ASSAY-010",
-      "endpoint": "catheter surface assay",
-      "result": 93.0,
-      "specification_min": 90.0,
-      "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
-    },
-    {
-      "assay_id": "ASSAY-011",
-      "endpoint": "catheter surface assay",
-      "result": 94.0,
-      "specification_min": 90.0,
-      "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
-    },
-    {
-      "assay_id": "ASSAY-012",
-      "endpoint": "catheter surface assay",
-      "result": 95.0,
-      "specification_min": 90.0,
-      "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
-    },
-    {
-      "assay_id": "ASSAY-013",
-      "endpoint": "catheter surface assay",
-      "result": 96.0,
-      "specification_min": 90.0,
-      "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
-    },
-    {
-      "assay_id": "ASSAY-014",
-      "endpoint": "catheter surface assay",
-      "result": 97.0,
-      "specification_min": 90.0,
-      "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
-    },
-    {
-      "assay_id": "ASSAY-015",
-      "endpoint": "catheter surface assay",
-      "result": 93.0,
-      "specification_min": 90.0,
-      "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
-    },
-    {
-      "assay_id": "ASSAY-016",
-      "endpoint": "catheter surface assay",
-      "result": 94.0,
-      "specification_min": 90.0,
-      "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
-    },
-    {
-      "assay_id": "ASSAY-017",
-      "endpoint": "catheter surface assay",
-      "result": 95.0,
-      "specification_min": 90.0,
-      "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
-    },
-    {
-      "assay_id": "ASSAY-018",
-      "endpoint": "catheter surface assay",
-      "result": 96.0,
-      "specification_min": 90.0,
-      "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
-    },
-    {
-      "assay_id": "ASSAY-019",
-      "endpoint": "catheter surface assay",
-      "result": 97.0,
-      "specification_min": 90.0,
-      "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
-    },
-    {
-      "assay_id": "ASSAY-020",
-      "endpoint": "catheter surface assay",
-      "result": 93.0,
-      "specification_min": 90.0,
-      "status": "PASS",
-      "tenant_id": "tenant-isolation-orbit"
+      "tenant_id": "tenant-isolation"
     }
   ]
 }

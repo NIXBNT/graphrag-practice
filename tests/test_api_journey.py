@@ -104,7 +104,8 @@ def test_complete_governed_evidence_journey(client, steward_headers, assessor_he
     assert pdf.content.startswith(b"%PDF")
     pack = client.get(f"/api/v1/reports/{report.json()['id']}/evidence-pack", headers=approver)
     with zipfile.ZipFile(io.BytesIO(pack.content)) as archive:
-        assert archive.namelist() == ["manifest.json", "report.pdf"]
+        assert {"manifest.json", "assessment-results.json", "report.pdf"}.issubset(archive.namelist())
+        assert any(name.startswith("sources/") for name in archive.namelist())
         manifest = json.loads(archive.read("manifest.json"))
         assert manifest["report_sha256"] == report.json()["output_hash"]
 

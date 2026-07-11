@@ -68,7 +68,9 @@ def _investigate(client, assessor_headers, workspace: dict[str, Any], question: 
 
 def _call_record() -> ModelCallRecord:
     with SessionLocal() as db:
-        record = db.scalar(select(ModelCallRecord))
+        record = db.scalar(
+            select(ModelCallRecord).order_by(ModelCallRecord.created_at.desc(), ModelCallRecord.id.desc())
+        )
         assert record is not None
         return record
 

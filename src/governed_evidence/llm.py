@@ -140,10 +140,11 @@ class FakeLLMProvider:
                 "unsupported": False,
             }
         elif request.evidence:
-            first = request.evidence[0]
+            ordered = list(reversed(request.evidence))
             payload = {
-                "answer": f"The authorised evidence states: {first.text} [{first.citation_index}]",
-                "citation_indices": [first.citation_index],
+                "answer": "The authorised evidence states: "
+                + " ".join(f"{item.text} [{item.citation_index}]" for item in ordered),
+                "citation_indices": [item.citation_index for item in request.evidence],
                 "unsupported": False,
             }
         else:

@@ -15,6 +15,8 @@ class Settings(BaseSettings):
     local_auth_enabled: bool = True
     eager_jobs: bool = True
     object_store_path: str = "./data/objects"
+    corpus_root: str = "./corpus/generated/release-2026.07.1"
+    golden_cases_path: str = "./corpus/scenarios/golden-cases.json"
     cors_origins: str = "http://localhost:3000"
     api_port: int = 8000
     aws_region: str = "ap-southeast-2"

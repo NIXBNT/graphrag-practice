@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from governed_evidence.auth import ALL_CAPABILITIES, Principal, assert_tenant
 from governed_evidence.config import get_settings
+from governed_evidence.domain_analysis import evaluate_rule
 from governed_evidence.investigation_llm import generate_investigation
 from governed_evidence.models import (
     AnalysisResponse,
@@ -50,7 +51,11 @@ from governed_evidence.models import (
 from governed_evidence.parsing import claims_from_parse, parse, resolve_locator, sha256
 
 TEMPLATES = {
+    "equipment-governance": ("Equipment calibration governance", ["equipment-calibration"]),
     "equipment-readiness": ("Equipment readiness and calibration", ["instrument_calibration"]),
+    "material-traceability": ("Coating material traceability", ["material-lot-consistency", "sop-version"]),
+    "biological-evaluation": ("Assay deviation review", ["oos-deviation"]),
+    "approval-timing": ("Approval timing review", ["approval-timeliness"]),
     "analyst-training": ("Analyst training and method/SOP compliance", ["analyst_training"]),
     "deviation-approval": ("Deviation and approval-timing review", ["deviation_disposition", "approval"]),
     "project-completeness": ("Project evidence completeness", ["evidence_relationship"]),
@@ -108,29 +113,29 @@ def seed(db: Session) -> dict[str, Any]:
     if not db.scalar(select(EnvironmentGeneration.id).where(EnvironmentGeneration.status == "active")):
         db.add(EnvironmentGeneration())
     tenants = [
-        ("tenant-demo", "Asterion Materials Laboratory", "asterion-demo"),
-        ("tenant-isolation", "Northstar Isolation Laboratory", "northstar-isolation"),
+        ("tenant-demo", "Northstar Materials Research (Fictional)", "northstar-demo"),
+        ("tenant-isolation", "Orbit Materials Research (Fictional)", "orbit-isolation"),
     ]
     for tenant_id, name, slug in tenants:
         if not db.get(Tenant, tenant_id):
             db.add(Tenant(id=tenant_id, name=name, slug=slug))
     db.flush()
     sites = [
-        ("site-demo-a", "tenant-demo", "Asterion Melbourne"),
-        ("site-demo-b", "tenant-demo", "Asterion Geelong"),
-        ("site-isolation-a", "tenant-isolation", "Northstar Melbourne"),
+        ("site-demo-a", "tenant-demo", "Harbour Polymer Laboratory"),
+        ("site-demo-b", "tenant-demo", "Ranges Biointerface Laboratory"),
+        ("site-isolation-a", "tenant-isolation", "Harbour Polymer Laboratory"),
     ]
     for site_id, tenant_id, name in sites:
         if not db.get(Site, site_id):
             db.add(Site(id=site_id, tenant_id=tenant_id, name=name))
     db.flush()
     members = [
-        ("tenant-demo", "admin-demo", "Tenant administrator", list(ALL_CAPABILITIES)),
-        ("tenant-demo", "steward-demo", "Evidence steward", ["evidence:view", "evidence:upload", "audit:view"]),
+        ("tenant-demo", "admin-demo", "Demo tenant administrator", list(ALL_CAPABILITIES)),
+        ("tenant-demo", "steward-demo", "Aisha Khan", ["evidence:view", "evidence:upload", "audit:view"]),
         (
             "tenant-demo",
             "assessor-demo",
-            "Assessor",
+            "Marcus Chen",
             [
                 "evidence:view",
                 "workspace:manage",
@@ -143,10 +148,10 @@ def seed(db: Session) -> dict[str, Any]:
         (
             "tenant-demo",
             "approver-demo",
-            "Approver",
+            "Priya Raman",
             ["evidence:view", "investigation:create", "report:approve", "audit:view"],
         ),
-        ("tenant-demo", "viewer-demo", "Demo viewer", ["evidence:view", "investigation:create"]),
+        ("tenant-demo", "viewer-demo", "Tom Nguyen", ["evidence:view", "investigation:create"]),
         ("tenant-isolation", "assessor-isolation", "Isolation assessor", list(ALL_CAPABILITIES)),
     ]
     for tenant_id, user_id, display_name, capabilities in members:
@@ -180,47 +185,7 @@ def seed(db: Session) -> dict[str, Any]:
         ):
             db.add(TemplateVersion(key=key, name=name, rule_ids=rules, config={"ontology_version": "core-1"}))
     db.commit()
-    seeded_sources = 0
-    for tenant_id, user_id, result, site_id in (
-        ("tenant-demo", "admin-demo", "calibration gap", "site-demo-a"),
-        ("tenant-isolation", "assessor-isolation", "calibration valid", "site-isolation-a"),
-    ):
-        if not db.scalar(select(Source.id).where(Source.tenant_id == tenant_id)):
-            principal = Principal(tenant_id, user_id, frozenset(ALL_CAPABILITIES))
-            _, revision, _, _ = create_ingestion(
-                db,
-                principal,
-                "shared-equipment.csv",
-                f"instrument,calibration_status,sample,report\nINST-001,{result},S-001,approved\n".encode(),
-                "shared-equipment-ledger",
-                "seed-source-v1",
-                new_id(),
-                site_id,
-            )
-            template_id = db.scalar(select(TemplateVersion.id).where(TemplateVersion.key == "equipment-readiness"))
-            workspace = Workspace(
-                tenant_id=tenant_id,
-                name="Shared equipment readiness",
-                purpose="Seeded mock-data readiness review",
-                member_user_ids=[user_id, "assessor-demo", "viewer-demo"] if tenant_id == "tenant-demo" else [user_id],
-                template_version_id=template_id,
-            )
-            db.add(workspace)
-            db.flush()
-            create_baseline(db, workspace, [revision.id], principal)
-            seeded_sources += 1
-            db.commit()
-        source = db.scalar(
-            select(Source).where(Source.tenant_id == tenant_id, Source.stable_key == "shared-equipment-ledger")
-        )
-        if source and not db.scalar(
-            select(SourceSite.id).where(SourceSite.source_id == source.id, SourceSite.site_id == site_id)
-        ):
-            db.add(SourceSite(tenant_id=tenant_id, source_id=source.id, site_id=site_id))
-            from governed_evidence.projections import bump_ledger_version
-
-            bump_ledger_version(db, tenant_id)
-            db.commit()
+    seeded_sources, seeded_workspaces = _seed_generated_corpus(db)
     from governed_evidence.projections import rebuild_projection
 
     for tenant_id, *_ in tenants:
@@ -231,7 +196,112 @@ def seed(db: Session) -> dict[str, Any]:
         "memberships": len(members),
         "templates": len(TEMPLATES),
         "seeded_sources": seeded_sources,
+        "seeded_workspaces": seeded_workspaces,
     }
+
+
+def _seed_generated_corpus(db: Session) -> tuple[int, int]:
+    settings = get_settings()
+    root = Path(settings.corpus_root)
+    manifest_path = root / "manifest.json"
+    cases_path = Path(settings.golden_cases_path)
+    if not manifest_path.exists() or not cases_path.exists():
+        return 0, 0
+    manifest = json.loads(manifest_path.read_text())
+    cases = json.loads(cases_path.read_text())
+    principals = {
+        "tenant-demo": Principal("tenant-demo", "assessor-demo", frozenset(ALL_CAPABILITIES)),
+        "tenant-isolation": Principal("tenant-isolation", "assessor-isolation", frozenset(ALL_CAPABILITIES)),
+    }
+    sites = {"tenant-demo": "site-demo-a", "tenant-isolation": "site-isolation-a"}
+    revisions: dict[str, SourceRevision] = {}
+    seeded_sources = 0
+    for record in manifest["artifacts"]:
+        tenant_id = str(record["tenant_id"])
+        principal = principals.get(tenant_id)
+        if not principal:
+            continue
+        artifact_id = str(record["artifact_id"])
+        existing = db.scalar(
+            select(Source).where(Source.tenant_id == tenant_id, Source.stable_key == artifact_id)
+        )
+        if existing and existing.active_revision_id:
+            revision = db.get(SourceRevision, existing.active_revision_id)
+            if revision:
+                revisions[artifact_id] = revision
+            continue
+        source_path = root / str(record["path"])
+        _, revision, job, _ = create_ingestion(
+            db,
+            principal,
+            source_path.name,
+            source_path.read_bytes(),
+            artifact_id,
+            f"corpus-{manifest['release']}-{artifact_id}",
+            f"corpus-{artifact_id}",
+            sites[tenant_id],
+        )
+        if job.status != "completed":
+            process_job(db, job)
+        revisions[artifact_id] = revision
+        seeded_sources += 1
+
+    seeded_workspaces = 0
+    principal = principals["tenant-demo"]
+    for case in cases["workspaces"]:
+        workspace = db.scalar(
+            select(Workspace).where(Workspace.tenant_id == "tenant-demo", Workspace.name == case["name"])
+        )
+        if workspace:
+            continue
+        template_id = db.scalar(
+            select(TemplateVersion.id).where(
+                TemplateVersion.tenant_id.is_(None), TemplateVersion.key == case["template"]
+            )
+        )
+        revision_ids = [revisions[artifact_id].id for artifact_id in case["artifact_ids"]]
+        workspace = Workspace(
+            tenant_id="tenant-demo",
+            name=case["name"],
+            purpose=case["purpose"],
+            member_user_ids=["admin-demo", "steward-demo", "assessor-demo", "approver-demo", "viewer-demo"],
+            template_version_id=template_id,
+        )
+        db.add(workspace)
+        db.flush()
+        baseline = create_baseline(db, workspace, revision_ids, principal)
+        run = AssessmentRun(
+            tenant_id="tenant-demo",
+            workspace_id=workspace.id,
+            baseline_id=baseline.id,
+            template_version_id=str(template_id),
+        )
+        db.add(run)
+        db.flush()
+        job = Job(
+            tenant_id="tenant-demo",
+            kind="assessment",
+            payload={"run_id": run.id},
+            idempotency_key=f"corpus-assessment-{case['key']}",
+            correlation_id=f"corpus-assessment-{case['key']}",
+        )
+        db.add(job)
+        db.flush()
+        run.job_id = job.id
+        process_job(db, job)
+        investigate(db, workspace, case["prompt"], principal, f"corpus-investigation-{case['key']}")
+        report = create_report(
+            db,
+            workspace,
+            f"{workspace.name} Assessment Report",
+            "",
+            principal,
+            f"corpus-report-{case['key']}",
+        )
+        report.state = "in_review"
+        db.commit()
+        seeded_workspaces += 1
+    return seeded_sources, seeded_workspaces
 
 
 def _put_original(revision: SourceRevision) -> None:
@@ -498,35 +568,47 @@ def execute_assessment(db: Session, run: AssessmentRun) -> None:
         raise ValueError("Pinned assessment inputs are unavailable")
     claims = list(db.scalars(select(Claim).where(Claim.id.in_(baseline.claim_ids), Claim.tenant_id == run.tenant_id)))
     for rule_id in template.rule_ids:
-        relevant = [claim for claim in claims if claim.claim_type == rule_id]
-        negatives = [
-            claim for claim in relevant if any(term in claim.value.get("text", "").lower() for term in NEGATIVE_TERMS)
-        ]
-        positives = [claim for claim in relevant if claim not in negatives]
-        if negatives and positives:
-            status = "contradictory"
-        elif negatives:
-            status = "not_satisfied"
-        elif positives:
-            status = "satisfied"
+        domain_evaluation = evaluate_rule(rule_id, claims)
+        if domain_evaluation:
+            status = domain_evaluation.status
+            details = domain_evaluation.details
+            evidence_claim_ids = domain_evaluation.evidence_claim_ids
+            execution_trace = domain_evaluation.trace
         else:
-            status = "indeterminate"
+            relevant = [claim for claim in claims if claim.claim_type == rule_id]
+            negatives = [
+                claim
+                for claim in relevant
+                if any(term in claim.value.get("text", "").lower() for term in NEGATIVE_TERMS)
+            ]
+            positives = [claim for claim in relevant if claim not in negatives]
+            if negatives and positives:
+                status = "contradictory"
+            elif negatives:
+                status = "not_satisfied"
+            elif positives:
+                status = "satisfied"
+            else:
+                status = "indeterminate"
+            details = {
+                "freshness": "not_modelled",
+                "confidence": min((claim.confidence for claim in relevant), default=None),
+                "completeness": len(relevant),
+            }
+            evidence_claim_ids = [claim.id for claim in relevant]
+            execution_trace = {
+                "algorithm": "typed-evidence-presence-v1",
+                "inputs": evidence_claim_ids,
+                "negative_terms": list(NEGATIVE_TERMS),
+            }
         result = AssessmentResult(
             tenant_id=run.tenant_id,
             run_id=run.id,
             rule_id=rule_id,
             status=status,
-            details={
-                "freshness": "not_modelled",
-                "confidence": min((claim.confidence for claim in relevant), default=None),
-                "completeness": len(relevant),
-            },
-            evidence_claim_ids=[claim.id for claim in relevant],
-            execution_trace={
-                "algorithm": "typed-evidence-presence-v1",
-                "inputs": [claim.id for claim in relevant],
-                "negative_terms": list(NEGATIVE_TERMS),
-            },
+            details=details,
+            evidence_claim_ids=evidence_claim_ids,
+            execution_trace=execution_trace,
         )
         db.add(result)
         db.flush()
@@ -575,7 +657,11 @@ def investigate(
         if visible_source_ids
         else []
     )
-    terms = {term.strip(".,?!").lower() for term in question.split() if len(term.strip(".,?!")) > 3}
+    terms = {term.strip(".,?!").lower() for term in question.split() if len(term.strip(".,?!")) >= 3}
+    if terms.intersection({"timely", "timeliness"}):
+        terms.update({"late", "pending", "time"})
+    if "disagree" in terms:
+        terms.update({"mismatch", "recorded"})
     claims = (
         list(
             db.scalars(
@@ -593,8 +679,21 @@ def investigate(
     def searchable(claim: Claim) -> str:
         return f"{claim.value.get('text', '')} {json.dumps(claim.locator, sort_keys=True)}".lower()
 
-    ranked = sorted(claims, key=lambda claim: sum(term in searchable(claim) for term in terms), reverse=True)
-    selected = [claim for claim in ranked if any(term in searchable(claim) for term in terms)][:3]
+    scored = [(claim, sum(term in searchable(claim) for term in terms)) for claim in claims]
+    ranked = sorted((item for item in scored if item[1]), key=lambda item: (-item[1], searchable(item[0])))
+    selected: list[Claim] = []
+    selected_revisions: set[str] = set()
+    for claim, _ in ranked:
+        if claim.revision_id not in selected_revisions:
+            selected.append(claim)
+            selected_revisions.add(claim.revision_id)
+        if len(selected) == 5:
+            break
+    for claim, _ in ranked:
+        if len(selected) == 5:
+            break
+        if claim not in selected:
+            selected.append(claim)
     citations = []
     for claim in selected:
         artifact = db.get(ParseArtifact, claim.parse_artifact_id)
@@ -618,6 +717,8 @@ def investigate(
             {
                 "tenant_id": principal.tenant_id,
                 "source_id": source.id,
+                "source_key": source.stable_key,
+                "source_title": source.title,
                 "revision_id": revision.id,
                 "object_hash": revision.content_hash,
                 "parse_artifact_id": artifact.id,
@@ -625,6 +726,8 @@ def investigate(
                 "locator": claim.locator,
                 "cited_content_hash": claim.cited_content_hash,
                 "preview": resolved["text"][:240],
+                "label": claim.claim_type.replace("_", " ").title(),
+                "display_locator": json.dumps(claim.locator, sort_keys=True, separators=(",", ":")),
                 "validation_status": "valid",
             }
         )
@@ -655,18 +758,102 @@ def investigate(
     return response
 
 
-def render_report(title: str, summary: str, workspace: Workspace, baseline: Baseline) -> bytes:
+def _report_payload(db: Session, title: str, workspace: Workspace, baseline: Baseline) -> dict[str, Any]:
+    run = db.scalar(
+        select(AssessmentRun)
+        .where(
+            AssessmentRun.workspace_id == workspace.id,
+            AssessmentRun.baseline_id == baseline.id,
+            AssessmentRun.status == "completed",
+        )
+        .order_by(AssessmentRun.created_at.desc())
+    )
+    template = db.get(TemplateVersion, workspace.template_version_id) if workspace.template_version_id else None
+    results = list(
+        db.scalars(select(AssessmentResult).where(AssessmentResult.run_id == run.id).order_by(AssessmentResult.rule_id))
+    ) if run else []
+    result_payloads: list[dict[str, Any]] = []
+    for result in results:
+        evidence = []
+        for claim in db.scalars(select(Claim).where(Claim.id.in_(result.evidence_claim_ids))):
+            revision = db.get(SourceRevision, claim.revision_id)
+            source = db.get(Source, revision.source_id) if revision else None
+            if not source or not revision:
+                continue
+            evidence.append(
+                {
+                    "source_id": source.id,
+                    "source_key": source.stable_key,
+                    "source_title": source.title,
+                    "revision_id": revision.id,
+                    "object_hash": revision.content_hash,
+                    "claim_id": claim.id,
+                    "claim_type": claim.claim_type,
+                    "locator": claim.locator,
+                    "cited_content_hash": claim.cited_content_hash,
+                    "excerpt": _text_excerpt(claim),
+                }
+            )
+        result_payloads.append(
+            {
+                "rule_id": result.rule_id,
+                "rule_version": result.rule_version,
+                "status": result.status,
+                "details": result.details,
+                "evidence": evidence,
+            }
+        )
+    attention = sum(result["status"] != "satisfied" for result in result_payloads)
+    summary = (
+        f"{len(result_payloads)} deterministic rules evaluated against {len(baseline.revision_ids)} source revisions; "
+        f"{attention} require attention."
+    )
+    return {
+        "title": title,
+        "summary": summary,
+        "classification": "MOCK DATA / NON-PRODUCTION",
+        "workspace": {"id": workspace.id, "name": workspace.name, "purpose": workspace.purpose},
+        "baseline": {
+            "id": baseline.id,
+            "revision_count": len(baseline.revision_ids),
+            "claim_count": len(baseline.claim_ids),
+        },
+        "template": (
+            {"id": template.id, "key": template.key, "name": template.name, "version": template.version}
+            if template
+            else None
+        ),
+        "assessment_run_id": run.id if run else None,
+        "results": result_payloads,
+        "template_version": "evidence-derived-report-v1",
+    }
+
+
+def _text_excerpt(claim: Claim) -> str:
+    return str(claim.value.get("text", ""))[:500]
+
+
+def render_report(payload: dict[str, Any]) -> bytes:
     output = io.BytesIO()
     canvas = Canvas(output, pagesize=A4, invariant=1)
-    canvas.setTitle(title)
+    canvas.setTitle(str(payload["title"]))
     canvas.setFont("Helvetica-Bold", 16)
     canvas.drawString(50, 800, "MOCK DATA / NON-PRODUCTION")
     canvas.setFont("Helvetica-Bold", 13)
-    canvas.drawString(50, 770, title[:80])
+    canvas.drawString(50, 770, str(payload["title"])[:80])
     canvas.setFont("Helvetica", 10)
-    canvas.drawString(50, 745, f"Assessment workspace: {workspace.name}"[:100])
-    canvas.drawString(50, 725, f"Evidence baseline: {baseline.id}")
-    canvas.drawString(50, 700, summary[:100])
+    canvas.drawString(50, 745, f"Assessment workspace: {payload['workspace']['name']}"[:100])
+    canvas.drawString(50, 725, f"Evidence baseline: {payload['baseline']['id']}")
+    canvas.drawString(50, 700, str(payload["summary"])[:100])
+    y = 670
+    for result in payload["results"]:
+        canvas.setFont("Helvetica-Bold", 10)
+        canvas.drawString(50, y, f"{result['rule_id']}: {result['status']}"[:100])
+        y -= 16
+        canvas.setFont("Helvetica", 9)
+        conclusion = str(result["details"].get("conclusion", ""))
+        canvas.drawString(60, y, conclusion[:95])
+        y -= 18
     canvas.save()
     return output.getvalue()
 
@@ -686,13 +873,10 @@ def create_report(
     version = (
         db.scalar(select(func.count(ReportVersion.id)).where(ReportVersion.workspace_id == workspace.id)) or 0
     ) + 1
-    payload = {
-        "title": title,
-        "summary": summary,
-        "classification": "MOCK DATA / NON-PRODUCTION",
-        "template_version": "report-1",
-    }
-    pdf = render_report(title, summary, workspace, baseline)
+    payload = _report_payload(db, title, workspace, baseline)
+    if summary.strip():
+        payload["request_note"] = summary.strip()
+    pdf = render_report(payload)
     report = ReportVersion(
         tenant_id=principal.tenant_id,
         workspace_id=workspace.id,
@@ -709,6 +893,16 @@ def create_report(
 
 def make_evidence_pack(db: Session, report: ReportVersion) -> bytes:
     approval = db.scalar(select(Approval).where(Approval.report_version_id == report.id))
+    baseline = db.get(Baseline, report.baseline_id)
+    revisions = (
+        list(db.scalars(select(SourceRevision).where(SourceRevision.id.in_(baseline.revision_ids))))
+        if baseline
+        else []
+    )
+    sources = {
+        source.id: source
+        for source in db.scalars(select(Source).where(Source.id.in_([revision.source_id for revision in revisions])))
+    }
     manifest = {
         "schema_version": "1.0",
         "classification": "MOCK DATA / NON-PRODUCTION",
@@ -716,15 +910,34 @@ def make_evidence_pack(db: Session, report: ReportVersion) -> bytes:
         "baseline_id": report.baseline_id,
         "report_sha256": report.output_hash,
         "approval_id": approval.id if approval else None,
+        "sources": [
+            {
+                "source_key": sources[revision.source_id].stable_key,
+                "filename": revision.filename,
+                "revision_id": revision.id,
+                "sha256": revision.content_hash,
+            }
+            for revision in sorted(revisions, key=lambda item: sources[item.source_id].stable_key or item.filename)
+        ],
     }
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        for name, data in sorted(
+        members = [
+            ("manifest.json", json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()),
             (
-                ("manifest.json", json.dumps(manifest, sort_keys=True, separators=(",", ":")).encode()),
-                ("report.pdf", report.pdf_content),
+                "assessment-results.json",
+                json.dumps(report.content_payload, sort_keys=True, separators=(",", ":")).encode(),
+            ),
+            ("report.pdf", report.pdf_content),
+        ]
+        members.extend(
+            (
+                f"sources/{sources[revision.source_id].stable_key or revision.source_id}/{revision.filename}",
+                revision.content,
             )
-        ):
+            for revision in revisions
+        )
+        for name, data in sorted(members):
             info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o600 << 16
