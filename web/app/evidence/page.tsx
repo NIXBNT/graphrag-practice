@@ -15,8 +15,11 @@ export default function EvidencePage() {
   const [selected, setSelected] = useState<EvidenceSource>();
   const canUpload = Boolean(adminContext) || persona.capabilities.includes("evidence:upload");
   useEffect(() => {
-    setUploadOpen(new URLSearchParams(window.location.search).has("upload") && canUpload);
-  }, [canUpload]);
+    const params = new URLSearchParams(window.location.search);
+    setUploadOpen(params.has("upload") && canUpload);
+    const sourceId = params.get("source");
+    setSelected(sourceId ? data.sources.find((source) => source.id === sourceId) : undefined);
+  }, [canUpload, data.sources]);
   const filtered = useMemo(() => data.sources.filter((source) => (status === "all" || source.status === status) && `${source.name} ${source.collection} ${source.site}`.toLowerCase().includes(query.toLowerCase())), [data.sources, query, status]);
 
   return <>

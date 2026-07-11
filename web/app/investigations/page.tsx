@@ -11,6 +11,7 @@ export default function InvestigationsPage() {
   const { persona, data, mode } = useApp();
   const [selected, setSelected] = useState<Investigation>(data.investigations[0]);
   const [compose, setCompose] = useState(false);
+  const linkedWorkspaceId = typeof window === "undefined" ? undefined : new URLSearchParams(window.location.search).get("workspace") ?? undefined;
   useEffect(() => { const p = new URLSearchParams(window.location.search); if (p.has("new")) setCompose(true); const id = p.get("response"); if (id) setSelected(data.investigations.find((i) => i.id === id) ?? data.investigations[0]); }, [data.investigations]);
   return <>
     <PageHeading eyebrow="Cited natural-language analysis" title="Investigations" description="Ask a bounded question against one assessment workspace and immutable evidence baseline. Responses are analysis records, not governed evidence or findings." actions={<button className="button button-primary" onClick={() => setCompose(true)}><Search size={16} />Investigate evidence</button>} />
@@ -18,7 +19,7 @@ export default function InvestigationsPage() {
   </>;
 
   function InvestigationComposer({ onCreated }: { onCreated: (item: Investigation) => void }) {
-    const [workspaceId, setWorkspaceId] = useState(data.workspaces[0]?.id ?? "");
+    const [workspaceId, setWorkspaceId] = useState(linkedWorkspaceId && data.workspaces.some((item) => item.id === linkedWorkspaceId) ? linkedWorkspaceId : data.workspaces[0]?.id ?? "");
     const workspace = data.workspaces.find((item) => item.id === workspaceId) ?? data.workspaces[0];
     const [question, setQuestion] = useState(""); const [busy, setBusy] = useState(false); const [error, setError] = useState<string>();
     const submit = async () => { if (!question.trim() || !workspace) return; setBusy(true); setError(undefined); try { let created: Investigation; if (mode === "live") created = await api.createInvestigation(question, workspace.id, workspace.baselineVersion, persona); else { await new Promise((r) => setTimeout(r, 900)); created = { ...data.investigations[0], id: `INV-DEMO-${Date.now().toString().slice(-5)}`, question, workspace: workspace.name, baseline: `${workspace.baseline} ${workspace.baselineVersion}`, created: "Just now" }; } onCreated(created); } catch (e) { setError(e instanceof Error ? e.message : "Investigation could not be started"); } finally { setBusy(false); } };
