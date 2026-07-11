@@ -1,0 +1,21 @@
+tenant_id,batch_id,material_lot,polymer_pct,coating_method
+tenant-isolation-orbit,BATCH-001,LOT-POLY-042,13.0,Coating SOP
+tenant-isolation-orbit,BATCH-002,LOT-POLY-002,14.0,Coating SOP
+tenant-isolation-orbit,BATCH-003,LOT-POLY-003,15.0,Coating SOP
+tenant-isolation-orbit,BATCH-004,LOT-POLY-004,16.0,Coating SOP
+tenant-isolation-orbit,BATCH-005,LOT-POLY-005,12.0,Coating SOP
+tenant-isolation-orbit,BATCH-006,LOT-POLY-006,13.0,Coating SOP
+tenant-isolation-orbit,BATCH-007,LOT-POLY-007,14.0,Coating SOP
+tenant-isolation-orbit,BATCH-008,LOT-POLY-008,15.0,Coating SOP
+tenant-isolation-orbit,BATCH-009,LOT-POLY-009,16.0,Coating SOP
+tenant-isolation-orbit,BATCH-010,LOT-POLY-010,12.0,Coating SOP
+tenant-isolation-orbit,BATCH-011,LOT-POLY-011,13.0,Coating SOP
+tenant-isolation-orbit,BATCH-012,LOT-POLY-012,14.0,Coating SOP
+tenant-isolation-orbit,BATCH-013,LOT-POLY-013,15.0,Coating SOP
+tenant-isolation-orbit,BATCH-014,LOT-POLY-014,16.0,Coating SOP
+tenant-isolation-orbit,BATCH-015,LOT-POLY-015,12.0,Coating SOP
+tenant-isolation-orbit,BATCH-016,LOT-POLY-016,13.0,Coating SOP
+tenant-isolation-orbit,BATCH-017,LOT-POLY-017,14.0,Coating SOP
+tenant-isolation-orbit,BATCH-018,LOT-POLY-018,15.0,Coating SOP
+tenant-isolation-orbit,BATCH-019,LOT-POLY-019,16.0,Coating SOP
+tenant-isolation-orbit,BATCH-020,LOT-POLY-020,12.0,Coating SOP

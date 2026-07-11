@@ -2,3 +2,19 @@
 chats.md
 
 .DS_Store
+.terraform/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+tfplan
+*.tfvars
+!*.tfvars.example
+web/node_modules/
+e2e/node_modules/
+web/.next/
+playwright-report/
+test-results/
+*.db
+__pycache__/
+*.py[cod]

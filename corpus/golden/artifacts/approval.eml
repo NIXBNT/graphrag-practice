@@ -1,0 +1,14 @@
+From: avery.chen@example.invalid
+To: evidence.steward@example.invalid
+Date: Wed, 01 Jul 2026 10:00:00 +1000
+Message-ID: <demo-approval@example.invalid>
+Subject: Approval: catheter surface assay
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+MOCK DATA / NON-PRODUCTION
+
+Tenant: Northstar Materials Research (Fictional)
+Approver: Avery Chen
+Approval was late by 3 days.

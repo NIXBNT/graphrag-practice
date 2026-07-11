@@ -1,0 +1,29 @@
+{
+  "release": "2026.07.1",
+  "required_formats": ["pdf", "docx", "xlsx", "csv", "json", "eml"],
+  "tenant_count": 2,
+  "expected_artifact_count": 14,
+  "golden_artifact_ids": [
+    "demo-coating-sop-v1",
+    "demo-deviation-oos",
+    "demo-calibrations",
+    "demo-formulations",
+    "demo-assays",
+    "demo-late-approval"
+  ],
+  "expected_anomalies": {
+    "superseded-coating-sop": ["demo-coating-sop-v1", "demo-coating-sop-v2"],
+    "equipment-calibration-gap": ["demo-calibrations"],
+    "material-lot-mismatch": ["demo-formulations", "demo-deviation-oos"],
+    "out-of-specification-with-deviation": ["demo-assays", "demo-deviation-oos"],
+    "late-approval": ["demo-late-approval"],
+    "corrected-parse-baseline-review": ["demo-coating-sop-v2"]
+  },
+  "isolation_overlap_tokens": ["INST-007", "LOT-POLY-042", "Coating SOP", "Avery Chen", "catheter surface assay"],
+  "assessment_expectations": {
+    "equipment-governance": "fail",
+    "material-traceability": "fail",
+    "deviation-closure": "pass-with-late-approval",
+    "biological-evaluation": "fail-oos"
+  }
+}

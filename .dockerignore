@@ -1,0 +1,15 @@
+.git
+.github
+.terraform
+**/.terraform
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+.venv
+.env
+corpus/generated
+node_modules
+web/node_modules
+web/.next
+*.tfstate*
+

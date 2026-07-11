@@ -1,0 +1,16 @@
+project_name          = "governed-evidence"
+environment           = "poc"
+cost_centre           = "governed-evidence-poc"
+owner                 = "platform-team"
+monthly_budget_usd    = 250
+budget_alert_emails   = ["operator@example.invalid"]
+alarm_email           = "operator@example.invalid"
+graph_backend         = "postgres"
+llm_provider          = "fake"
+image_tag             = "REPLACE_WITH_GIT_SHA"
+app_commit            = "REPLACE_WITH_GIT_SHA"
+infrastructure_revision = "REPLACE_WITH_GIT_SHA"
+corpus_release        = "2026.07.1"
+schema_version        = "1"
+deployment_actor      = "operator@example.invalid"
+

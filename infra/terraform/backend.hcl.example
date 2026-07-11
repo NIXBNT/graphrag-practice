@@ -1,0 +1,7 @@
+bucket         = "REPLACE-ME-governed-evidence-poc-tfstate"
+key            = "poc/application.tfstate"
+region         = "ap-southeast-2"
+encrypt        = true
+kms_key_id     = "REPLACE-ME"
+dynamodb_table = "governed-evidence-poc-terraform-locks"
+

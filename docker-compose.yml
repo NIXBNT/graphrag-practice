@@ -1,0 +1,146 @@
+name: governed-evidence
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: governed_evidence
+      POSTGRES_USER: governed
+      POSTGRES_PASSWORD: governed
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./scripts/local/init-postgres.sql:/docker-entrypoint-initdb.d/00-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U governed -d governed_evidence"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  neo4j:
+    image: neo4j:5.26-community
+    profiles: ["neo4j"]
+    environment:
+      NEO4J_AUTH: neo4j/local-neo4j-password
+      NEO4J_server_memory_heap_initial__size: 256m
+      NEO4J_server_memory_heap_max__size: 512m
+      NEO4J_server_memory_pagecache_size: 256m
+    ports:
+      - "7474:7474"
+      - "7687:7687"
+    volumes:
+      - neo4j-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:7474 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  localstack:
+    image: localstack/localstack:3.8
+    environment:
+      SERVICES: s3,sqs
+      AWS_DEFAULT_REGION: ap-southeast-2
+    ports:
+      - "4566:4566"
+    volumes:
+      - ./scripts/local/init-localstack.sh:/etc/localstack/init/ready.d/init.sh:ro
+      - localstack-data:/var/lib/localstack
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:4566/_localstack/health | grep -q running"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.115.1
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./scripts/local/otel-collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "4317:4317"
+      - "4318:4318"
+
+  api:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: platform/Dockerfile.api
+    environment:
+      APP_PROFILE: local
+      LOCAL_AUTH_ENABLED: "true"
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: ap-southeast-2
+      DATABASE_URL: postgresql+psycopg://governed:governed@postgres:5432/governed_evidence
+      GRAPH_BACKEND: ${GRAPH_BACKEND:-postgres}
+      AWS_ENDPOINT_URL: http://localstack:4566
+      S3_BUCKET: governed-evidence-local
+      SQS_QUEUE_URL: http://sqs.ap-southeast-2.localhost.localstack.cloud:4566/000000000000/governed-evidence-local
+      LLM_PROVIDER: fake
+      EAGER_JOBS: "false"
+      OBJECT_STORE_PATH: /data/objects
+      CORS_ORIGINS: http://localhost:3000
+      API_PORT: "8000"
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    command: ["uv", "run", "--no-sync", "uvicorn", "governed_evidence.api:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes:
+      - ./src:/app/src:ro
+      - ./corpus:/app/corpus:ro
+      - object-store:/data/objects
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres: {condition: service_healthy}
+      localstack: {condition: service_healthy}
+
+  worker:
+    restart: unless-stopped
+    build:
+      context: .
+      dockerfile: platform/Dockerfile.worker
+    environment:
+      APP_PROFILE: local
+      LOCAL_AUTH_ENABLED: "true"
+      AWS_ACCESS_KEY_ID: test
+      AWS_SECRET_ACCESS_KEY: test
+      AWS_DEFAULT_REGION: ap-southeast-2
+      DATABASE_URL: postgresql+psycopg://governed:governed@postgres:5432/governed_evidence
+      GRAPH_BACKEND: ${GRAPH_BACKEND:-postgres}
+      AWS_ENDPOINT_URL: http://localstack:4566
+      S3_BUCKET: governed-evidence-local
+      SQS_QUEUE_URL: http://sqs.ap-southeast-2.localhost.localstack.cloud:4566/000000000000/governed-evidence-local
+      LLM_PROVIDER: fake
+      EAGER_JOBS: "false"
+      OBJECT_STORE_PATH: /data/objects
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317
+    command: ["uv", "run", "--no-sync", "python", "-m", "governed_evidence.worker"]
+    volumes:
+      - ./src:/app/src:ro
+      - ./corpus:/app/corpus:ro
+      - object-store:/data/objects
+    depends_on:
+      postgres: {condition: service_healthy}
+      localstack: {condition: service_healthy}
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+      args:
+        API_ORIGIN: http://api:8000
+    environment:
+      API_BASE_URL: http://api:8000/api/v1
+      NEXT_PUBLIC_API_BASE_URL: /api/v1
+      NEXT_PUBLIC_MOCK_DATA_ONLY: "true"
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+volumes:
+  postgres-data:
+  neo4j-data:
+  localstack-data:
+  object-store:

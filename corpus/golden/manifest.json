@@ -1,0 +1,78 @@
+{
+  "artifacts": [
+    {
+      "anomalies": [
+        "superseded-coating-sop"
+      ],
+      "artifact_id": "demo-coating-sop-v1",
+      "bytes": 1763,
+      "classification": "MOCK DATA / NON-PRODUCTION",
+      "format": "pdf",
+      "path": "artifacts/coating-sop-v1.pdf",
+      "sha256": "964c9069ad391842fa9725e4dc3f9b8a7de0897c78e49e5ffccfcb30ab719d5f",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "anomalies": [
+        "material-lot-mismatch",
+        "out-of-specification-with-deviation"
+      ],
+      "artifact_id": "demo-deviation-oos",
+      "bytes": 36827,
+      "classification": "MOCK DATA / NON-PRODUCTION",
+      "format": "docx",
+      "path": "artifacts/deviation-oos.docx",
+      "sha256": "5dc1b725c3bd77d00c6d5b2cf84841ccf817863cca4bbe4256b1b4f6f0333277",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "anomalies": [
+        "equipment-calibration-gap"
+      ],
+      "artifact_id": "demo-calibrations",
+      "bytes": 16563,
+      "classification": "MOCK DATA / NON-PRODUCTION",
+      "format": "xlsx",
+      "path": "artifacts/calibration-register.xlsx",
+      "sha256": "e449175c214ce543296e249111ce295caf84b897bbffbc4ffb2ac40c5308b960",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "anomalies": [
+        "material-lot-mismatch"
+      ],
+      "artifact_id": "demo-formulations",
+      "bytes": 3160,
+      "classification": "MOCK DATA / NON-PRODUCTION",
+      "format": "csv",
+      "path": "artifacts/formulations.csv",
+      "sha256": "f101873ce92b200c297e78b2bbb9ea6472fdcec1730757304e370aec845722ee",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "anomalies": [
+        "out-of-specification-with-deviation"
+      ],
+      "artifact_id": "demo-assays",
+      "bytes": 6371,
+      "classification": "MOCK DATA / NON-PRODUCTION",
+      "format": "json",
+      "path": "artifacts/assays.json",
+      "sha256": "3eb29acee5de806fe8a4bc951b288cd710c762303e2e1046dc9edeec5a7f326e",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "anomalies": [
+        "late-approval"
+      ],
+      "artifact_id": "demo-late-approval",
+      "bytes": 428,
+      "classification": "MOCK DATA / NON-PRODUCTION",
+      "format": "eml",
+      "path": "artifacts/approval.eml",
+      "sha256": "65af0781b691b0fb88da135a55940c2003d4f3ee96dcbec92087b28eb06a8234",
+      "tenant_id": "tenant-demo-northstar"
+    }
+  ],
+  "release": "2026.07.1"
+}

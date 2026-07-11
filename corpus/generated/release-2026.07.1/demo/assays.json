@@ -1,0 +1,245 @@
+{
+  "classification": "MOCK DATA / NON-PRODUCTION",
+  "records": [
+    {
+      "assay_id": "ASSAY-001",
+      "endpoint": "catheter surface assay",
+      "result": 94.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-002",
+      "endpoint": "catheter surface assay",
+      "result": 95.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-003",
+      "endpoint": "catheter surface assay",
+      "result": 96.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-004",
+      "endpoint": "catheter surface assay",
+      "result": 71.2,
+      "specification_min": 90.0,
+      "status": "OOS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-005",
+      "endpoint": "catheter surface assay",
+      "result": 93.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-006",
+      "endpoint": "catheter surface assay",
+      "result": 94.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-007",
+      "endpoint": "catheter surface assay",
+      "result": 95.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-008",
+      "endpoint": "catheter surface assay",
+      "result": 96.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-009",
+      "endpoint": "catheter surface assay",
+      "result": 97.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-010",
+      "endpoint": "catheter surface assay",
+      "result": 93.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-011",
+      "endpoint": "catheter surface assay",
+      "result": 94.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-012",
+      "endpoint": "catheter surface assay",
+      "result": 95.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-013",
+      "endpoint": "catheter surface assay",
+      "result": 96.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-014",
+      "endpoint": "catheter surface assay",
+      "result": 97.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-015",
+      "endpoint": "catheter surface assay",
+      "result": 93.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-016",
+      "endpoint": "catheter surface assay",
+      "result": 94.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-017",
+      "endpoint": "catheter surface assay",
+      "result": 95.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-018",
+      "endpoint": "catheter surface assay",
+      "result": 96.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-019",
+      "endpoint": "catheter surface assay",
+      "result": 97.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-020",
+      "endpoint": "catheter surface assay",
+      "result": 93.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-021",
+      "endpoint": "catheter surface assay",
+      "result": 94.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-022",
+      "endpoint": "catheter surface assay",
+      "result": 95.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-023",
+      "endpoint": "catheter surface assay",
+      "result": 96.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-024",
+      "endpoint": "catheter surface assay",
+      "result": 97.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-025",
+      "endpoint": "catheter surface assay",
+      "result": 93.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-026",
+      "endpoint": "catheter surface assay",
+      "result": 94.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-027",
+      "endpoint": "catheter surface assay",
+      "result": 95.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-028",
+      "endpoint": "catheter surface assay",
+      "result": 96.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-029",
+      "endpoint": "catheter surface assay",
+      "result": 97.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    },
+    {
+      "assay_id": "ASSAY-030",
+      "endpoint": "catheter surface assay",
+      "result": 93.0,
+      "specification_min": 90.0,
+      "status": "PASS",
+      "tenant_id": "tenant-demo-northstar"
+    }
+  ]
+}

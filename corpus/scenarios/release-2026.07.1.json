@@ -1,0 +1,40 @@
+{
+  "release": "2026.07.1",
+  "seed": 20260701,
+  "classification": "MOCK DATA / NON-PRODUCTION",
+  "programme": "Fictional antimicrobial-coated polymer catheter prototype; materials R&D and non-clinical in-vitro evaluation only",
+  "tenants": [
+    {
+      "id": "tenant-demo-northstar",
+      "name": "Northstar Materials Research (Fictional)",
+      "sites": ["Harbour Polymer Laboratory", "Ranges Biointerface Laboratory"],
+      "artifact_prefix": "demo",
+      "records": {
+        "formulations": 50,
+        "calibrations": 500,
+        "assays": 30
+      }
+    },
+    {
+      "id": "tenant-isolation-orbit",
+      "name": "Orbit Materials Research (Fictional)",
+      "sites": ["Harbour Polymer Laboratory"],
+      "artifact_prefix": "isolation",
+      "records": {
+        "formulations": 20,
+        "calibrations": 24,
+        "assays": 20
+      }
+    }
+  ],
+  "overlap_tokens": ["INST-007", "LOT-POLY-042", "Coating SOP", "Avery Chen", "catheter surface assay"],
+  "anomalies": [
+    "superseded-coating-sop",
+    "equipment-calibration-gap",
+    "material-lot-mismatch",
+    "out-of-specification-with-deviation",
+    "late-approval",
+    "corrected-parse-baseline-review"
+  ]
+}
+

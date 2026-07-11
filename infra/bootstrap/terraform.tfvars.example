@@ -1,0 +1,5 @@
+aws_profile        = "governed-evidence-poc"
+state_bucket_name  = "REPLACE-ME-governed-evidence-poc-tfstate"
+github_repository  = "REPLACE-ME/graphrag-practice"
+github_environment = "poc"
+

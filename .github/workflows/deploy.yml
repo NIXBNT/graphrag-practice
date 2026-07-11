@@ -1,0 +1,111 @@
+name: Deploy POC
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-poc
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: poc
+    env:
+      AWS_REGION: ap-southeast-2
+      TF_IN_AUTOMATION: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.10.5
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Verify temporary identity
+        run: aws sts get-caller-identity --query '{Account:Account,Arn:Arn}'
+      - name: Initialize remote state
+        run: >-
+          terraform -chdir=infra/terraform init
+          -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          -backend-config="key=poc/application.tfstate"
+          -backend-config="region=${AWS_REGION}"
+          -backend-config="encrypt=true"
+          -backend-config="kms_key_id=${{ vars.TF_STATE_KMS_KEY_ARN }}"
+          -backend-config="dynamodb_table=${{ vars.TF_LOCK_TABLE }}"
+      - name: Validate infrastructure
+        run: terraform -chdir=infra/terraform validate
+      - name: Provision immutable image repositories
+        run: >-
+          terraform -chdir=infra/terraform apply -auto-approve
+          -target=aws_kms_key.application
+          -target=aws_ecr_repository.api
+          -target=aws_ecr_repository.worker
+          -target=aws_ecr_repository.web
+      - uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push commit-addressed images
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+        run: ./scripts/build-and-push.sh
+      - name: Plan reviewed infrastructure with services staged off
+        env:
+          TF_VAR_image_tag: ${{ github.sha }}
+          TF_VAR_app_commit: ${{ github.sha }}
+          TF_VAR_infrastructure_revision: ${{ github.sha }}
+          TF_VAR_corpus_release: ${{ vars.CORPUS_RELEASE }}
+          TF_VAR_schema_version: ${{ vars.SCHEMA_VERSION }}
+          TF_VAR_deployment_actor: ${{ github.actor }}
+          TF_VAR_alarm_email: ${{ vars.ALARM_EMAIL }}
+          TF_VAR_api_desired_count: "0"
+          TF_VAR_worker_desired_count: "0"
+          TF_VAR_web_desired_count: "0"
+        run: terraform -chdir=infra/terraform plan -out=tfplan
+      - name: Apply approved infrastructure plan
+        run: terraform -chdir=infra/terraform apply -auto-approve tfplan
+      - name: Build Cognito-configured immutable web image
+        env:
+          IMAGE_TAG: ${{ github.sha }}-configured
+        run: |
+          account_id="$(aws sts get-caller-identity --query Account --output text)"
+          image="${account_id}.dkr.ecr.${AWS_REGION}.amazonaws.com/governed-evidence-poc/web:${IMAGE_TAG}"
+          if ! aws ecr describe-images --repository-name governed-evidence-poc/web --image-ids imageTag="${IMAGE_TAG}" >/dev/null 2>&1; then
+            application_url="$(terraform -chdir=infra/terraform output -raw application_url)"
+            cognito_domain="$(terraform -chdir=infra/terraform output -raw cognito_hosted_ui_domain)"
+            cognito_client_id="$(terraform -chdir=infra/terraform output -raw cognito_client_id)"
+            docker build web --file web/Dockerfile --tag "$image" \
+              --build-arg NEXT_PUBLIC_AUTH_MODE=cognito \
+              --build-arg NEXT_PUBLIC_API_BASE_URL=/api/v1 \
+              --build-arg NEXT_PUBLIC_DEMO_FALLBACK=false \
+              --build-arg NEXT_PUBLIC_COGNITO_DOMAIN="$cognito_domain" \
+              --build-arg NEXT_PUBLIC_COGNITO_CLIENT_ID="$cognito_client_id" \
+              --build-arg NEXT_PUBLIC_COGNITO_REDIRECT_URI="${application_url}/auth/callback" \
+              --build-arg NEXT_PUBLIC_TENANT_ID=tenant-demo
+            docker push "$image"
+          fi
+      - name: Plan service activation
+        env:
+          TF_VAR_image_tag: ${{ github.sha }}
+          TF_VAR_web_image_tag: ${{ github.sha }}-configured
+          TF_VAR_app_commit: ${{ github.sha }}
+          TF_VAR_infrastructure_revision: ${{ github.sha }}
+          TF_VAR_corpus_release: ${{ vars.CORPUS_RELEASE }}
+          TF_VAR_schema_version: ${{ vars.SCHEMA_VERSION }}
+          TF_VAR_deployment_actor: ${{ github.actor }}
+          TF_VAR_alarm_email: ${{ vars.ALARM_EMAIL }}
+        run: terraform -chdir=infra/terraform plan -out=service-plan
+      - name: Apply service activation plan
+        run: terraform -chdir=infra/terraform apply -auto-approve service-plan
+      - name: Record and smoke-test deployment
+        env:
+          APP_COMMIT: ${{ github.sha }}
+          DEPLOYMENT_ACTOR: ${{ github.actor }}
+          TF_VAR_corpus_release: ${{ vars.CORPUS_RELEASE }}
+          TF_VAR_schema_version: ${{ vars.SCHEMA_VERSION }}
+        run: ./scripts/record-deployment.sh
