@@ -224,7 +224,13 @@ def workspace_summary(db: Session, workspace: Workspace) -> dict[str, Any]:
 
 
 def visible_workspace_summaries(db: Session, principal: Principal) -> list[dict[str, Any]]:
-    workspaces = list(db.scalars(select(Workspace).where(Workspace.tenant_id == principal.tenant_id)))
+    workspaces = list(
+        db.scalars(
+            select(Workspace)
+            .where(Workspace.tenant_id == principal.tenant_id, Workspace.status != "archived")
+            .order_by(Workspace.created_at)
+        )
+    )
     return [
         workspace_summary(db, workspace)
         for workspace in workspaces

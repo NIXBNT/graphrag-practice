@@ -300,6 +300,15 @@ def _seed_generated_corpus(db: Session) -> tuple[int, int]:
         report.state = "in_review"
         db.commit()
         seeded_workspaces += 1
+    legacy_workspace = db.scalar(
+        select(Workspace).where(
+            Workspace.tenant_id == "tenant-demo",
+            Workspace.name == "Shared equipment readiness",
+        )
+    )
+    if legacy_workspace:
+        legacy_workspace.status = "archived"
+        db.commit()
     return seeded_sources, seeded_workspaces
 
 
@@ -518,6 +527,10 @@ def visible_sources(db: Session, principal: Principal) -> list[Source]:
     sources = list(
         db.scalars(select(Source).where(Source.tenant_id == principal.tenant_id).order_by(Source.created_at.desc()))
     )
+    # Retain the pre-corpus seed historically, but remove it from current views
+    # after the generated release has been ingested.
+    if any((source.stable_key or "").startswith(("demo-", "isolation-")) for source in sources):
+        sources = [source for source in sources if source.stable_key != "shared-equipment-ledger"]
     return [source for source in sources if can_view_source(db, source, principal)]
 
 

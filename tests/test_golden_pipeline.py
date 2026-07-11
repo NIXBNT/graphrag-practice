@@ -205,3 +205,33 @@ def test_seeded_assessment_inputs_pin_published_templates_and_exact_revisions(cl
             assert template.key == case["template"] and template.state == "published"
             assert source_keys == set(case["artifact_ids"])
             assert result.status == case["expected_status"]
+
+
+def test_pre_corpus_display_seed_is_retained_but_excluded_from_current_views(client):
+    with SessionLocal() as db:
+        db.add(
+            Source(
+                tenant_id="tenant-demo",
+                title="shared-equipment.csv",
+                stable_key="shared-equipment-ledger",
+                content_hash="0" * 64,
+            )
+        )
+        db.add(
+            Workspace(
+                tenant_id="tenant-demo",
+                name="Shared equipment readiness",
+                purpose="Legacy display seed",
+                status="archived",
+                member_user_ids=["assessor-demo"],
+            )
+        )
+        db.commit()
+
+    assert all(
+        source["stable_key"] != "shared-equipment-ledger" for source in _items(client, "/api/v1/sources", DEMO_HEADERS)
+    )
+    assert all(
+        workspace["name"] != "Shared equipment readiness"
+        for workspace in _items(client, "/api/v1/workspaces", DEMO_HEADERS)
+    )
