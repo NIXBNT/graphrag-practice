@@ -79,7 +79,7 @@ jobs:
             application_url="$(terraform -chdir=infra/terraform output -raw application_url)"
             cognito_domain="$(terraform -chdir=infra/terraform output -raw cognito_hosted_ui_domain)"
             cognito_client_id="$(terraform -chdir=infra/terraform output -raw cognito_client_id)"
-            docker build web --file web/Dockerfile --tag "$image" \
+            docker build --platform linux/amd64 --provenance=false web --file web/Dockerfile --tag "$image" \
               --build-arg NEXT_PUBLIC_AUTH_MODE=cognito \
               --build-arg NEXT_PUBLIC_API_BASE_URL=/api/v1 \
               --build-arg NEXT_PUBLIC_DEMO_FALLBACK=false \

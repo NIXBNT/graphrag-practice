@@ -20,7 +20,7 @@ push_if_missing() {
   # ECR repositories are immutable. A provenance attestation is pushed as a
   # second manifest under the same tag on some Docker versions, which ECR
   # correctly rejects. Publish a single deployable manifest here.
-  docker build --provenance=false "$@" --file "$dockerfile" --tag "${prefix}/${repository}:${IMAGE_TAG}" "$context"
+  docker build --platform linux/amd64 --provenance=false "$@" --file "$dockerfile" --tag "${prefix}/${repository}:${IMAGE_TAG}" "$context"
   docker push "${prefix}/${repository}:${IMAGE_TAG}"
 }
 
