@@ -5,7 +5,7 @@ export const personas: Persona[] = [
   { id: "assessor", name: "Marcus Chen", initials: "MC", title: "Assessor", tenant: "Southern Biomaterials Labs", site: "Geelong Laboratory", capabilities: ["evidence:view", "workspace:manage", "assessment:run", "investigation:create", "report:generate"] },
   { id: "approver", name: "Priya Raman", initials: "PR", title: "Approver", tenant: "Southern Biomaterials Labs", site: "All authorised sites", capabilities: ["evidence:view", "investigation:create", "report:approve", "audit:view"] },
   { id: "viewer", name: "Tom Nguyen", initials: "TN", title: "Demo viewer", tenant: "Southern Biomaterials Labs", site: "Curated evidence only", capabilities: ["evidence:view", "investigation:create"] },
-  { id: "admin", name: "Jordan Ellis", initials: "JE", title: "Platform operator · global ADMIN", tenant: "No tenant context", site: "Explicit context required", isGlobalAdmin: true, capabilities: ["global:admin"] },
+  { id: "admin", name: "Nicholas Welch", initials: "NW", title: "Platform operator · global ADMIN", tenant: "No tenant context", site: "Explicit context required", isGlobalAdmin: true, capabilities: ["global:admin"] },
 ];
 
 export const workspaces: Workspace[] = [

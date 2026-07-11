@@ -2,6 +2,11 @@ import { describe, expect, it } from "vitest";
 import { investigations, personas, sources, workspaces } from "@/lib/demo-data";
 
 describe("seeded governed-evidence views", () => {
+  it("identifies the global platform operator correctly", () => {
+    const admin = personas.find((persona) => persona.id === "admin");
+    expect(admin).toMatchObject({ name: "Nicholas Welch", initials: "NW", isGlobalAdmin: true });
+  });
+
   it("keeps demo viewers read-only except for investigations", () => {
     const viewer = personas.find((persona) => persona.id === "viewer");
     expect(viewer?.capabilities).toContain("investigation:create");

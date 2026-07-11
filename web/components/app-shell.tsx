@@ -34,7 +34,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <div className="classification-banner" role="note">
         <FlaskConical aria-hidden="true" size={18} />
         <strong>MOCK DATA / NON-PRODUCTION</strong>
-        <span>Fictional laboratory records for demonstration only. Not affiliated with CSIRO or BMTF.</span>
+        <span>Fictional laboratory records for demonstration only.</span>
       </div>
       {persona.isGlobalAdmin && adminContext && <div className="admin-banner" role="alert"><ShieldCheck size={18} /><strong>ADMIN — unrestricted mock-data access</strong><span>Active tenant: {adminContext.tenant.name} · Reason: {adminContext.reason}</span><div className="admin-banner-actions"><button onClick={() => setChoosingContext(true)}>Switch</button><button onClick={() => void exitAdminContext()}><LogOut size={13} />Exit</button></div></div>}
       <header className="topbar">
