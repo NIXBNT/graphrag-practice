@@ -238,6 +238,7 @@ def _seed_generated_corpus(db: Session) -> tuple[int, int]:
             f"corpus-{manifest['release']}-{artifact_id}",
             new_id(),
             sites[tenant_id],
+            enqueue=False,
         )
         if job.status != "completed":
             process_job(db, job)
@@ -342,6 +343,7 @@ def create_ingestion(
     idempotency_key: str,
     correlation_id: str,
     site_id: str | None = None,
+    enqueue: bool = True,
 ) -> tuple[Source, SourceRevision, Job, bool]:
     if site_id:
         site = db.get(Site, site_id)
@@ -376,7 +378,7 @@ def create_ingestion(
             raise RuntimeError(msg)
         if not can_view_source(db, source, principal):
             raise EvidenceAccessDenied("Upload is not available in this access context")
-        if replay.status in {"queued", "failed"}:
+        if enqueue and replay.status in {"queued", "failed"}:
             enqueue_job(db, replay)
             db.refresh(replay)
         return source, revision, replay, True
@@ -445,7 +447,8 @@ def create_ingestion(
     db.add(job)
     audit(db, principal, "source.upload", "source", source.id, correlation_id, {"revision_id": revision.id})
     db.commit()
-    enqueue_job(db, job)
+    if enqueue:
+        enqueue_job(db, job)
     db.commit()
     return source, revision, job, False
 

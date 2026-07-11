@@ -5,6 +5,8 @@ RUN pip install --no-cache-dir uv
 COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 COPY corpus ./corpus
+RUN test -f corpus/generated/release-2026.07.1/manifest.json \
+    && test -f corpus/scenarios/golden-cases.json
 RUN uv sync --frozen --no-dev
 EXPOSE 8000
 CMD ["uv", "run", "--no-sync", "governed-evidence-api"]

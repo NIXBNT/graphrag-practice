@@ -7,9 +7,7 @@
 **/.ruff_cache
 .venv
 .env
-corpus/generated
 node_modules
 web/node_modules
 web/.next
 *.tfstate*
-
