@@ -60,13 +60,7 @@ def _collection(source: Source) -> str:
 
 def source_summary(db: Session, source: Source) -> dict[str, Any]:
     revision = db.get(SourceRevision, source.active_revision_id) if source.active_revision_id else None
-    claims = (
-        db.scalar(
-            select(func.count(Claim.id)).where(Claim.revision_id == revision.id)
-        )
-        if revision
-        else 0
-    )
+    claims = db.scalar(select(func.count(Claim.id)).where(Claim.revision_id == revision.id)) if revision else 0
     site_names = list(
         db.scalars(
             select(Site.name)
@@ -161,9 +155,7 @@ def workspace_summary(db: Session, workspace: Workspace) -> dict[str, Any]:
     open_findings = 0
     for finding in findings:
         latest = db.scalar(
-            select(FindingEvent)
-            .where(FindingEvent.finding_id == finding.id)
-            .order_by(FindingEvent.created_at.desc())
+            select(FindingEvent).where(FindingEvent.finding_id == finding.id).order_by(FindingEvent.created_at.desc())
         )
         if latest and latest.to_status in {"open", "under_review"}:
             open_findings += 1
@@ -185,18 +177,24 @@ def workspace_summary(db: Session, workspace: Workspace) -> dict[str, Any]:
         else "Generate report"
     )
     revision_ids = baseline.revision_ids if baseline else []
-    source_ids = list(
-        db.scalars(select(SourceRevision.source_id).where(SourceRevision.id.in_(revision_ids)))
-    ) if revision_ids else []
-    sites = list(
-        db.scalars(
-            select(Site.name)
-            .join(SourceSite, SourceSite.site_id == Site.id)
-            .where(SourceSite.source_id.in_(source_ids))
-            .distinct()
-            .order_by(Site.name)
+    source_ids = (
+        list(db.scalars(select(SourceRevision.source_id).where(SourceRevision.id.in_(revision_ids))))
+        if revision_ids
+        else []
+    )
+    sites = (
+        list(
+            db.scalars(
+                select(Site.name)
+                .join(SourceSite, SourceSite.site_id == Site.id)
+                .where(SourceSite.source_id.in_(source_ids))
+                .distinct()
+                .order_by(Site.name)
+            )
         )
-    ) if source_ids else []
+        if source_ids
+        else []
+    )
     return {
         "id": workspace.id,
         "tenant_id": workspace.tenant_id,
@@ -371,10 +369,7 @@ def homepage(db: Session, principal: Principal) -> dict[str, Any]:
     projection = projection_health(db, principal.tenant_id)
     jobs = {
         status: int(
-            db.scalar(
-                select(func.count(Job.id)).where(Job.tenant_id == principal.tenant_id, Job.status == status)
-            )
-            or 0
+            db.scalar(select(func.count(Job.id)).where(Job.tenant_id == principal.tenant_id, Job.status == status)) or 0
         )
         for status in ("queued", "running", "failed")
     }
@@ -397,9 +392,7 @@ def homepage(db: Session, principal: Principal) -> dict[str, Any]:
 
 def principal_summary(db: Session, principal: Principal) -> dict[str, Any]:
     membership = db.scalar(
-        select(Membership).where(
-            Membership.tenant_id == principal.tenant_id, Membership.user_id == principal.user_id
-        )
+        select(Membership).where(Membership.tenant_id == principal.tenant_id, Membership.user_id == principal.user_id)
     )
     tenant = db.get(Tenant, principal.tenant_id)
     sites = list(db.scalars(select(Site.name).where(Site.id.in_(principal.site_ids)))) if principal.site_ids else []

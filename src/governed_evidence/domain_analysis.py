@@ -39,9 +39,7 @@ def evaluate_rule(rule_id: str, claims: list[Claim]) -> RuleEvaluation | None:
     if rule_id == "equipment-calibration":
         rows = [claim for claim in claims if claim.claim_type == "instrument_calibration"]
         gaps = [claim for claim in rows if "status=gap" in _text(claim).lower()]
-        instruments = sorted(
-            {match.group(1) for claim in gaps if (match := _INSTRUMENT.search(_text(claim)))}
-        )
+        instruments = sorted({match.group(1) for claim in gaps if (match := _INSTRUMENT.search(_text(claim)))})
         return _result(
             rule_id,
             "not_satisfied" if gaps else "satisfied" if rows else "indeterminate",

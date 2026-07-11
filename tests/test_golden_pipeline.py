@@ -33,9 +33,7 @@ def _items(client, path: str, headers: dict[str, str]) -> list[dict]:
 
 def _workspace_by_name(client, name: str) -> dict:
     return next(
-        workspace
-        for workspace in _items(client, "/api/v1/workspaces", DEMO_HEADERS)
-        if workspace["name"] == name
+        workspace for workspace in _items(client, "/api/v1/workspaces", DEMO_HEADERS) if workspace["name"] == name
     )
 
 
@@ -145,9 +143,7 @@ def test_additional_golden_prompts_include_sop_lineage_and_explicit_abstention(c
 def test_overlapping_isolation_prompt_never_returns_demo_tenant_evidence(client):
     isolation = {"X-Tenant-ID": "tenant-isolation", "X-User-ID": "assessor-isolation"}
     template = next(
-        item
-        for item in _items(client, "/api/v1/templates", isolation)
-        if item["key"] == "project-completeness"
+        item for item in _items(client, "/api/v1/templates", isolation) if item["key"] == "project-completeness"
     )
     workspace = client.post(
         "/api/v1/workspaces",

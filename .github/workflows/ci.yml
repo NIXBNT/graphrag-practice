@@ -34,7 +34,9 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --frozen
+      - run: uv run python scripts/generate_corpus.py --clean
       - run: uv run python scripts/verify_corpus.py
+      - run: git diff --exit-code -- corpus/generated corpus/golden
 
   web:
     runs-on: ubuntu-latest

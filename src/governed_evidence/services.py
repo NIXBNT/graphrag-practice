@@ -222,9 +222,7 @@ def _seed_generated_corpus(db: Session) -> tuple[int, int]:
         if not principal:
             continue
         artifact_id = str(record["artifact_id"])
-        existing = db.scalar(
-            select(Source).where(Source.tenant_id == tenant_id, Source.stable_key == artifact_id)
-        )
+        existing = db.scalar(select(Source).where(Source.tenant_id == tenant_id, Source.stable_key == artifact_id))
         if existing and existing.active_revision_id:
             revision = db.get(SourceRevision, existing.active_revision_id)
             if revision:
@@ -778,9 +776,15 @@ def _report_payload(db: Session, title: str, workspace: Workspace, baseline: Bas
         .order_by(AssessmentRun.created_at.desc())
     )
     template = db.get(TemplateVersion, workspace.template_version_id) if workspace.template_version_id else None
-    results = list(
-        db.scalars(select(AssessmentResult).where(AssessmentResult.run_id == run.id).order_by(AssessmentResult.rule_id))
-    ) if run else []
+    results = (
+        list(
+            db.scalars(
+                select(AssessmentResult).where(AssessmentResult.run_id == run.id).order_by(AssessmentResult.rule_id)
+            )
+        )
+        if run
+        else []
+    )
     result_payloads: list[dict[str, Any]] = []
     for result in results:
         evidence = []
@@ -904,9 +908,7 @@ def make_evidence_pack(db: Session, report: ReportVersion) -> bytes:
     approval = db.scalar(select(Approval).where(Approval.report_version_id == report.id))
     baseline = db.get(Baseline, report.baseline_id)
     revisions = (
-        list(db.scalars(select(SourceRevision).where(SourceRevision.id.in_(baseline.revision_ids))))
-        if baseline
-        else []
+        list(db.scalars(select(SourceRevision).where(SourceRevision.id.in_(baseline.revision_ids)))) if baseline else []
     )
     sources = {
         source.id: source

@@ -82,7 +82,6 @@ jobs:
             docker build --platform linux/amd64 --provenance=false web --file web/Dockerfile --tag "$image" \
               --build-arg NEXT_PUBLIC_AUTH_MODE=cognito \
               --build-arg NEXT_PUBLIC_API_BASE_URL=/api/v1 \
-              --build-arg NEXT_PUBLIC_DEMO_FALLBACK=false \
               --build-arg NEXT_PUBLIC_COGNITO_DOMAIN="$cognito_domain" \
               --build-arg NEXT_PUBLIC_COGNITO_CLIENT_ID="$cognito_client_id" \
               --build-arg NEXT_PUBLIC_COGNITO_REDIRECT_URI="${application_url}/auth/callback" \
