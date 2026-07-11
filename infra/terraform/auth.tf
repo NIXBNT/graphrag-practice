@@ -107,11 +107,13 @@ resource "aws_cognito_user" "poc_assessor" {
   message_action     = "SUPPRESS"
   temporary_password = random_password.poc_assessor.result
   attributes = {
-    email                 = "assessor.poc@example.invalid"
-    email_verified        = true
-    "custom:tenant_id"    = "tenant-demo"
-    "custom:app_user_id"  = "assessor-demo"
-    "custom:global_admin" = "false"
+    email          = "assessor.poc@example.invalid"
+    email_verified = true
+    # The AWS provider uses schema names without the `custom:` token prefix;
+    # Cognito emits these attributes in ID tokens with that prefix.
+    tenant_id    = "tenant-demo"
+    app_user_id  = "assessor-demo"
+    global_admin = "false"
   }
   lifecycle {
     ignore_changes = [temporary_password]
