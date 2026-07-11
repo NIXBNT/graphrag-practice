@@ -1,0 +1,35 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { CheckCircle2, Download, FileArchive, FileText, History, MoreHorizontal, ShieldCheck, X } from "lucide-react";
+import { Alert, PageHeading, Panel, SectionHeader, StatusBadge } from "@/components/ui";
+import { useApp } from "@/lib/app-context";
+import { api, availableReports } from "@/lib/api";
+import type { Report } from "@/lib/types";
+
+export default function ReportsPage() {
+  const { persona } = useApp();
+  const [selected, setSelected] = useState<Report>();
+  const [approval, setApproval] = useState<Report>();
+  const [reportList] = useState(availableReports);
+  useEffect(() => { const id = new URLSearchParams(window.location.search).get("report"); if (id) setSelected(reportList.find((r) => r.id === id)); }, [reportList]);
+  const canApprove = persona.capabilities.includes("report:approve");
+  const canGenerate = persona.capabilities.includes("report:generate");
+  return <>
+    <PageHeading eyebrow="Versioned governed outputs" title="Reports" description="Drafts, immutable output versions, evidence packs and internal workflow approvals bound to exact hashes and pinned inputs." actions={canGenerate ? <button className="button button-primary"><FileText size={16} />Draft report</button> : undefined} />
+    <Alert tone="info" title="Internal workflow control">Approval is an attestation over one exact output version and hash. It is not an electronic signature, regulatory certification or GxP validation.</Alert>
+    <Panel className="reports-panel"><SectionHeader title="Report and evidence-pack versions" count={reportList.length} /><div className="report-grid">{reportList.map((report) => <button key={report.id} onClick={() => setSelected(report)} className={selected?.id === report.id ? "selected" : ""}><span className="report-file"><FileText /></span><div className="report-primary"><span>{report.id} · {report.version}</span><strong>{report.title}</strong><small>{report.workspace}</small></div><div className="report-bound"><span>Bound inputs</span><strong>{report.baseline}</strong><small>{report.template}</small></div><div><StatusBadge status={report.status} /><small>{report.updated}</small></div><MoreHorizontal /></button>)}</div></Panel>
+    {selected && <ReportDrawer report={selected} canApprove={canApprove} onApprove={() => setApproval(selected)} onClose={() => setSelected(undefined)} />}
+    {approval && <ApprovalModal report={approval} onClose={() => setApproval(undefined)} />}
+  </>;
+}
+
+function ReportDrawer({ report, canApprove, onApprove, onClose }: { report: Report; canApprove: boolean; onApprove: () => void; onClose: () => void }) {
+  return <div className="drawer-backdrop" role="presentation"><aside className="source-drawer report-drawer" role="dialog" aria-modal="true" aria-labelledby="report-title"><div className="modal-header"><div><h2 id="report-title">{report.title}</h2><p>{report.id} · immutable version {report.version}</p></div><button className="icon-button" aria-label="Close" onClick={onClose}><X /></button></div><div className="drawer-body"><div className="report-classification"><ShieldCheck />MOCK DATA / NON-PRODUCTION</div><div className="report-preview"><div className="preview-page"><span>Governed Evidence</span><strong>{report.title}</strong><p>Internal assessment report · fictional generated records</p><hr /><small>Workspace</small><b>{report.workspace}</b><small>Evidence baseline</small><b>{report.baseline}</b><div className="preview-lines" /></div></div><dl className="definition-list"><div><dt>Output status</dt><dd><StatusBadge status={report.status} /></dd></div><div><dt>Output hash</dt><dd><code>{report.hash}</code></dd></div><div><dt>Report template</dt><dd>{report.template}</dd></div><div><dt>Approvals</dt><dd>{report.approvals} immutable attestation{report.approvals === 1 ? "" : "s"}</dd></div></dl><h3>Version history</h3><div className="version-history"><History /><div><strong>{report.version} · {report.status.replaceAll("_", " ")}</strong><small>{report.updated} · exact bound inputs preserved</small></div></div>{report.status === "approved" && <div className="version-history"><CheckCircle2 /><div><strong>Approval attestation verified</strong><small>Output hash and baseline match the recorded approval</small></div></div>}</div><div className="drawer-actions">{report.status === "approved" && <><button className="button"><Download size={15} />PDF</button><button className="button"><FileArchive size={15} />Evidence pack</button></>}{report.status === "in_review" && canApprove && <button className="button button-primary" onClick={onApprove}><CheckCircle2 size={15} />Review and approve</button>}</div></aside></div>;
+}
+
+function ApprovalModal({ report, onClose }: { report: Report; onClose: () => void }) {
+  const { persona, mode } = useApp(); const [comment, setComment] = useState("Reviewed pinned inputs, report content and citation validation results."); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false); const [error, setError] = useState<string>();
+  const approve = async () => { setBusy(true); try { if (mode === "live") await api.approveReport(report.id, comment, persona); else await new Promise((r) => setTimeout(r, 600)); setDone(true); } catch (e) { setError(e instanceof Error ? e.message : "Approval failed"); } finally { setBusy(false); } };
+  return <div className="modal-backdrop"><div className="modal" role="dialog" aria-modal="true" aria-labelledby="approval-title"><div className="modal-header"><div><h2 id="approval-title">Approve exact output version</h2><p>{report.title} · {report.version}</p></div><button className="icon-button" onClick={onClose}><X /></button></div><div className="modal-body">{done ? <Alert tone="success" title="Approval attestation recorded">The approver, timestamp, comment, baseline, template, rule-engine version and exact output hash were bound immutably.</Alert> : <><Alert tone="warning" title="This approval is version-specific">Any content, baseline, template or rule-result change requires a new output version and new approval. Prior attestations remain historical.</Alert><dl className="definition-list"><div><dt>Evidence baseline</dt><dd>{report.baseline}</dd></div><div><dt>Output hash</dt><dd><code>{report.hash}</code></dd></div><div><dt>Template</dt><dd>{report.template}</dd></div><div><dt>Rule engine</dt><dd>ruleset 2026.07.1</dd></div></dl><label className="field">Approval comment<textarea value={comment} onChange={(e) => setComment(e.target.value)} /></label><label className="confirm-check"><input type="checkbox" />I attest that I reviewed this exact mock-data output version.</label>{error && <Alert tone="warning" title="Approval failed">{error}</Alert>}</>}</div><div className="modal-actions"><button className="button" onClick={onClose}>{done ? "Close" : "Cancel"}</button>{!done && <button className="button button-primary" disabled={busy || !comment.trim()} onClick={() => void approve()}>{busy ? "Recording…" : "Record approval"}</button>}</div></div></div>;
+}
