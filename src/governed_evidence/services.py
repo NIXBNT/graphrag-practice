@@ -236,7 +236,7 @@ def _seed_generated_corpus(db: Session) -> tuple[int, int]:
             source_path.read_bytes(),
             artifact_id,
             f"corpus-{manifest['release']}-{artifact_id}",
-            f"corpus-{artifact_id}",
+            new_id(),
             sites[tenant_id],
         )
         if job.status != "completed":
@@ -281,13 +281,13 @@ def _seed_generated_corpus(db: Session) -> tuple[int, int]:
             kind="assessment",
             payload={"run_id": run.id},
             idempotency_key=f"corpus-assessment-{case['key']}",
-            correlation_id=f"corpus-assessment-{case['key']}",
+            correlation_id=new_id(),
         )
         db.add(job)
         db.flush()
         run.job_id = job.id
         process_job(db, job)
-        investigate(db, workspace, case["prompt"], principal, f"corpus-investigation-{case['key']}")
+        investigate(db, workspace, case["prompt"], principal, new_id())
         report = create_report(
             db,
             workspace,
