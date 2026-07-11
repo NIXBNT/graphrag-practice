@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { demoHome, personas } from "./demo-data";
-import { api, loadResources, readAdminContext, storeAdminContext } from "./api";
+import { personas } from "./demo-data";
+import { api, EMPTY_HOME, loadResources, readAdminContext, storeAdminContext } from "./api";
 import { hasGlobalAdminClaim, isCognitoMode } from "./auth";
 import type { AdminContext, AdminTenant, HomeSummary, Persona, PersonaId } from "./types";
 
@@ -10,7 +10,7 @@ interface AppState {
   persona: Persona;
   setPersona: (id: PersonaId) => void;
   data: HomeSummary;
-  mode: "loading" | "live" | "demo";
+  mode: "loading" | "live" | "unavailable";
   notice?: string;
   refresh: () => Promise<void>;
   adminContext?: AdminContext;
@@ -24,7 +24,7 @@ const Context = createContext<AppState | undefined>(undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [personaId, setPersonaId] = useState<PersonaId>("steward");
-  const [data, setData] = useState<HomeSummary>(demoHome);
+  const [data, setData] = useState<HomeSummary>(EMPTY_HOME);
   const [mode, setMode] = useState<AppState["mode"]>("loading");
   const [notice, setNotice] = useState<string>();
   const [adminContext, setAdminContext] = useState<AdminContext>();
@@ -66,7 +66,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const exitAdminContext = useCallback(async () => {
     await api.exitAdminContext(persona); storeAdminContext(); setAdminContext(undefined);
-    setData({ ...demoHome, queue: [], workspaces: [], sources: [], investigations: [], correlation_id: "no-admin-context" });
+    setData(EMPTY_HOME);
   }, [persona]);
 
   const value = useMemo(() => ({ persona, setPersona: switchPersona, data, mode, notice, refresh, adminContext, adminTenants, loadAdminTenants, enterAdminContext, exitAdminContext }), [persona, data, mode, notice, refresh, adminContext, adminTenants, loadAdminTenants, enterAdminContext, exitAdminContext]);

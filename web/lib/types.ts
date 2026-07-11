@@ -43,6 +43,28 @@ export interface QueueItem {
   action: string;
   href: string;
   capability: Capability;
+  evidence?: unknown;
+}
+
+export interface AssessmentEvidence {
+  source_key?: string;
+  source: string;
+  claim_id: string;
+  claim_type: string;
+  locator: Record<string, unknown>;
+  excerpt: string;
+  verified: boolean;
+}
+
+export interface AssessmentResult {
+  id: string;
+  rule: string;
+  label: string;
+  status: string;
+  detail: string;
+  evidence: AssessmentEvidence[];
+  rule_version: string;
+  execution_trace: Record<string, unknown>;
 }
 
 export interface Workspace {
@@ -62,6 +84,13 @@ export interface Workspace {
   activity: string;
   nextAction: string;
   progress: number;
+  templateKey?: string;
+  templateConfig?: Record<string, unknown>;
+  baselineId?: string;
+  baselineRevisionCount?: number;
+  baselineClaimCount?: number;
+  assessmentRunId?: string;
+  results?: AssessmentResult[];
 }
 
 export interface EvidenceSource {
@@ -77,6 +106,9 @@ export interface EvidenceSource {
   updated: string;
   hash: string;
   classification: string;
+  stable_key?: string;
+  parse_version?: string;
+  parse_hash?: string;
 }
 
 export interface Investigation {
@@ -114,6 +146,9 @@ export interface Report {
   owner: string;
   hash: string;
   approvals: number;
+  workspace_id?: string;
+  baseline_id?: string;
+  content?: Record<string, unknown>;
 }
 
 export interface HomeSummary extends ApiMeta {
@@ -121,6 +156,12 @@ export interface HomeSummary extends ApiMeta {
   workspaces: Workspace[];
   sources: EvidenceSource[];
   investigations: Investigation[];
+  reports: Report[];
+  health?: {
+    evidence_ledger?: { status: string; ledger_version?: number };
+    projection?: Record<string, unknown> & { status?: string; generation?: number; ledger_version?: number };
+    jobs?: Record<string, number>;
+  };
 }
 
 export interface AdminTenant { id: string; name: string; slug: string; classification: string }

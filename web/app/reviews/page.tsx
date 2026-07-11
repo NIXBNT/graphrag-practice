@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, ChevronRight, FileCheck2, GitMerge, Link2, MessageSquareText, Search, X } from "lucide-react";
+import Link from "next/link";
+import { ChevronRight, FileCheck2, GitMerge, Link2, MessageSquareText, Search } from "lucide-react";
 import { Alert, PageHeading, Panel, SectionHeader, StatusBadge, Timestamp } from "@/components/ui";
 import { useApp } from "@/lib/app-context";
 
@@ -49,13 +50,11 @@ export default function ReviewsPage() {
 }
 
 function ReviewDetail({ item }: { item: ReturnType<typeof useApp>["data"]["queue"][number] }) {
-  const [decision, setDecision] = useState<"accepted" | "rejected">();
+  const evidence = Array.isArray(item.evidence) ? item.evidence as { source?: string; excerpt?: string; locator?: Record<string, unknown>; verified?: boolean }[] : [];
   return <><div className="review-detail-head"><div><span>{item.kind} · {item.id}</span><h2>{item.title}</h2><p>{item.workspace} · {item.site}</p></div><StatusBadge status={item.severity} /></div><div className="review-detail-body">
-    {decision && <Alert tone="success" title={`Decision recorded: ${decision}`}>A demo audit event was appended with the exact reviewed resource and expected prior version.</Alert>}
     <Alert tone="warning" title="Human decision required">Confidence and automated suggestions only prioritise this queue. They cannot activate evidence or create a governed finding.</Alert>
-    <section><h3>Why this needs review</h3><p>{item.reason}. The proposed change may affect current projections and future baselines; pinned historical versions will remain unchanged.</p></section>
-    <section><h3>Source-grounded comparison</h3><div className="comparison"><div><span>Current governed value</span><strong>{item.kind === "Mapping drift" ? "inhibitor_conc_ppm · decimal" : "No active assertion"}</strong><small>Active version · verified locator</small></div><div><span>Proposed candidate</span><strong>{item.related}</strong><small>Confidence 0.87 · deterministic parse v2.4</small></div></div></section>
-    <section><h3>Supporting evidence</h3><button className="evidence-excerpt"><MessageSquareText /><span><strong>MarineBio_Scan_Report.pdf · page 7, table 2</strong><q>Recorded inhibitor concentration: 125 ppm for batch BM-25-018.</q><small>Locator hash verified · source revision 3</small></span><ChevronRight /></button></section>
-    <section><h3>Decision rationale</h3><textarea aria-label="Decision rationale" placeholder="Record a clear, source-grounded reason…" defaultValue="Reviewed against the cited parse span and current mapping contract." /></section>
-  </div><div className="review-detail-actions"><button className="button button-danger" onClick={() => setDecision("rejected")}><X size={15} />Reject</button><button className="button button-primary" onClick={() => setDecision("accepted")}><Check size={15} />{item.action === "Triage" ? "Accept as proposed finding" : "Accept proposal"}</button></div></>;
+    <section><h3>Why this needs review</h3><p>{item.reason}</p></section>
+    <section><h3>Source-grounded evidence</h3>{evidence.map((entry, index) => <div className="evidence-excerpt" key={`${entry.source}-${index}`}><MessageSquareText /><span><strong>{entry.source}</strong><q>{entry.excerpt}</q><small>{JSON.stringify(entry.locator)} · {entry.verified ? "locator verified" : "validation unavailable"}</small></span></div>)}{!evidence.length && <p>The selected task contains no claim excerpts. Open its governed resource to inspect the complete bound payload.</p>}</section>
+    <section><h3>Decision rationale</h3><textarea aria-label="Decision rationale" placeholder="Record a clear, source-grounded reason…" /></section>
+  </div><div className="review-detail-actions"><Link className="button button-primary" href={item.href}>Open governed resource<ChevronRight size={15} /></Link></div></>;
 }

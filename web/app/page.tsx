@@ -11,18 +11,23 @@ export default function HomePage() {
   const tasks = data.queue.filter((task) => allowed(task.capability));
   const canUpload = allowed("evidence:upload");
   const canManage = allowed("workspace:manage");
-  const canApprove = allowed("report:approve");
-  const cards = [
-    canUpload && { label: "Candidate evidence", count: 18, oldest: "3 days", icon: FileSearch, tone: "red", href: "/reviews?type=candidate" },
-    canUpload && { label: "Mappings / schema drift", count: 7, oldest: "2 days", icon: GitMerge, tone: "amber", href: "/reviews?type=mapping" },
-    canUpload && { label: "Entity-link proposals", count: 4, oldest: "1 day", icon: Users, tone: "purple", href: "/reviews?type=entity" },
-    allowed("assessment:run") && { label: "Proposed findings", count: 5, oldest: "5 days", icon: Flag, tone: "orange", href: "/reviews?type=finding" },
-    canApprove && { label: "Outputs for approval", count: 2, oldest: "2 days", icon: FileCheck2, tone: "green", href: "/reports?status=in_review" },
-  ].filter(Boolean) as { label: string; count: number; oldest: string; icon: typeof FileSearch; tone: string; href: string }[];
+  const cardKinds = [
+    { match: "candidate", label: "Candidate evidence", icon: FileSearch, tone: "red", href: "/reviews?type=candidate" },
+    { match: "mapping", label: "Mappings / schema drift", icon: GitMerge, tone: "amber", href: "/reviews?type=mapping" },
+    { match: "entity", label: "Entity-link proposals", icon: Users, tone: "purple", href: "/reviews?type=entity" },
+    { match: "proposed finding", label: "Proposed findings", icon: Flag, tone: "orange", href: "/reviews?type=finding" },
+    { match: "report approval", label: "Outputs for approval", icon: FileCheck2, tone: "green", href: "/reports?status=in_review" },
+  ];
+  const cards = cardKinds.map((kind) => {
+    const matching = tasks.filter((task) => task.kind.toLowerCase().includes(kind.match));
+    return matching.length ? { ...kind, count: matching.length, oldest: matching[0].age } : undefined;
+  }).filter(Boolean) as { label: string; count: number; oldest: string; icon: typeof FileSearch; tone: string; href: string }[];
+  const projectionStatus = String(data.health?.projection?.status ?? "unavailable");
+  const queuedJobs = Object.values(data.health?.jobs ?? {}).reduce((sum, count) => sum + count, 0);
 
   return <>
     <PageHeading
-      title={`Good morning, ${persona.name.split(" ")[0]}`}
+      title={`Welcome, ${persona.name.split(" ")[0]}`}
       description={adminContext ? `${adminContext.tenant.name} · ADMIN bypass active` : `${persona.tenant} · ${persona.site}`}
       actions={<><button className="button" onClick={() => void refresh()}><RefreshCw size={16} />Refresh</button>{canManage && <Link href="/workspaces?create=true" className="button"><Plus size={16} />Workspace</Link>}{canUpload && <Link href="/evidence?upload=true" className="button button-primary"><Upload size={16} />Upload mock data</Link>}</>}
     />
@@ -54,8 +59,8 @@ export default function HomePage() {
       </Panel>
       <Panel>
         <SectionHeader title="System and data health" />
-        <div className="health-list"><div><span className="health-dot operational" /><div><strong>Evidence ledger</strong><small>Operational · checked 1 min ago</small></div><StatusBadge status="Operational" /></div><div><span className="health-dot degraded" /><div><strong>Graph projection</strong><small>Degraded · 4 minutes behind ledger</small></div><StatusBadge status="Degraded" /></div><div><span className="health-dot operational" /><div><strong>Assessment workers</strong><small>Operational · 2 queued jobs</small></div><StatusBadge status="Operational" /></div></div>
-        <div className="health-note"><AlertTriangle size={16} /><span>Graph-dependent paths may be delayed. Evidence lists and governed records are current.</span></div>
+        <div className="health-list"><div><span className="health-dot operational" /><div><strong>Evidence ledger</strong><small>Ledger version {data.health?.evidence_ledger?.ledger_version ?? "unavailable"}</small></div><StatusBadge status={data.health?.evidence_ledger?.status ?? "Unavailable"} /></div><div><span className={`health-dot ${projectionStatus === "consistent" ? "operational" : "degraded"}`} /><div><strong>Graph projection</strong><small>Generation {String(data.health?.projection?.generation ?? "unavailable")} · ledger {String(data.health?.projection?.ledger_version ?? "unavailable")}</small></div><StatusBadge status={projectionStatus} /></div><div><span className={queuedJobs ? "health-dot degraded" : "health-dot operational"} /><div><strong>Assessment workers</strong><small>{queuedJobs} queued, running or failed jobs</small></div><StatusBadge status={queuedJobs ? "Attention" : "Operational"} /></div></div>
+        {projectionStatus !== "consistent" && <div className="health-note"><AlertTriangle size={16} /><span>Projection-dependent paths report {projectionStatus}; governed ledger records remain authoritative.</span></div>}
       </Panel>
     </div>
 

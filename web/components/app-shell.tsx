@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bell, BookOpen, BriefcaseBusiness, ChevronDown, CircleHelp, FileCheck2, Files, FlaskConical, Home, LogOut, Menu, Search, Settings, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
+import { Bell, BookOpen, BriefcaseBusiness, ChevronDown, FileCheck2, Files, FlaskConical, Home, LogOut, Menu, Search, Settings, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { personas } from "@/lib/demo-data";
 import type { Capability } from "@/lib/types";
@@ -41,11 +41,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <button className="icon-button mobile-menu" aria-label="Open navigation" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}><Menu /></button>
         <Link href="/" className="brand" aria-label="Governed Evidence home"><span className="brand-mark" aria-hidden="true">G</span><span>Governed<br />Evidence</span></Link>
         <div className="tenant-context"><strong>{adminContext?.tenant.name ?? persona.tenant}</strong><span>{adminContext ? "ADMIN bypass active" : persona.site}</span></div>
-        <label className="global-search"><Search size={17} aria-hidden="true" /><span className="sr-only">Search governed evidence</span><input type="search" placeholder="Search evidence, workspaces, findings…" /><kbd>⌘ K</kbd></label>
+        <form className="global-search" action="/evidence" method="get"><Search size={17} aria-hidden="true" /><label className="sr-only" htmlFor="global-search">Search governed evidence</label><input id="global-search" name="q" type="search" placeholder="Search governed evidence…" /><kbd>↵</kbd></form>
         <div className="top-actions">
-          <span className={`api-mode api-mode-${mode}`} title={notice ?? "API connection status"}>{mode === "live" ? "Live API" : mode === "loading" ? "Connecting" : "Seeded demo"}</span>
-          <button className="icon-button notification-button" aria-label={`${data.queue.length} notifications`}><Bell /><span>{data.queue.length}</span></button>
-          <button className="icon-button hide-mobile" aria-label="About this proof of concept"><CircleHelp /></button>
+          <span className={`api-mode api-mode-${mode}`} title={notice ?? "API connection status"}>{mode === "live" ? "Live API" : mode === "loading" ? "Connecting" : "API unavailable"}</span>
+          <Link href="/reviews" className="icon-button notification-button" aria-label={`${data.queue.length} review tasks`}><Bell /><span>{data.queue.length}</span></Link>
           <div className="identity"><span className="avatar">{persona.initials}</span><span className="identity-copy"><strong>{persona.name}</strong><small>{persona.title}</small></span><ChevronDown size={15} /></div>
         </div>
       </header>
@@ -71,7 +70,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </aside>
         {mobileOpen && <button className="sidebar-scrim" aria-label="Close navigation" onClick={() => setMobileOpen(false)} />}
         <main id="main-content" className="main-content" tabIndex={-1}>
-          {notice && <div className="demo-notice" role="status"><strong>Seeded demo fallback</strong><span>{notice}</span></div>}
+          {notice && <div className="demo-notice" role="status"><strong>API unavailable</strong><span>{notice} No placeholder records were substituted.</span></div>}
           {persona.isGlobalAdmin && (!adminContext || choosingContext)
             ? <AdminContextChooser switching={Boolean(adminContext)} onCancel={adminContext ? () => setChoosingContext(false) : undefined} onEntered={() => setChoosingContext(false)} />
             : children}

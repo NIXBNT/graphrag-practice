@@ -312,6 +312,14 @@ def review_queue(db: Session, principal: Principal) -> list[dict[str, Any]]:
     ):
         result = db.get(AssessmentResult, proposal.result_ids[-1]) if proposal.result_ids else None
         detail = result.details.get("conclusion") if result else None
+        result_view = next(
+            (
+                row
+                for row in workspaces[proposal.workspace_id].get("results", [])
+                if row.get("id") == (result.id if result else None)
+            ),
+            None,
+        )
         items.append(
             {
                 "id": proposal.id,
@@ -327,7 +335,7 @@ def review_queue(db: Session, principal: Principal) -> list[dict[str, Any]]:
                 "action": "Triage",
                 "href": f"/workspaces/{proposal.workspace_id}?tab=findings",
                 "capability": "assessment:run",
-                "evidence": result.details if result else {},
+                "evidence": result_view.get("evidence", []) if result_view else [],
             }
         )
     for report in db.scalars(
