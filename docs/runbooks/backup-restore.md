@@ -2,7 +2,7 @@
 
 ## Backup coverage
 
-- RDS automated backups retain seven days; take a manual snapshot before schema changes or resets.
+- RDS automated backups retain one day in the target AWS free-plan account; take a manual snapshot before schema changes or resets and retain governed reset history in the Object Lock archive.
 - S3 originals/artifacts use KMS encryption and versioning. The environment archive bucket additionally uses seven-year governance-mode Object Lock.
 - Terraform state is KMS-encrypted and versioned in a separate bootstrap bucket with DynamoDB locking.
 - Neo4j and vector data are projections, not backups. Rebuild them from the PostgreSQL ledger.
@@ -18,4 +18,3 @@
 7. Route normal tasks to the restored database only after approval. Preserve the prior instance until the exercise is signed off.
 
 If a restore is interrupted, retain both endpoints, identify the last durable migration/projection checkpoint, and resume idempotently. Never improvise by copying current projection state over the authoritative ledger.
-

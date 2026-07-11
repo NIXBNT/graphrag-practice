@@ -18,25 +18,27 @@ resource "aws_db_parameter_group" "postgres" {
 }
 
 resource "aws_db_instance" "postgres" {
-  identifier                   = local.name
-  engine                       = "postgres"
-  engine_version               = "16.14"
-  instance_class               = var.db_instance_class
-  allocated_storage            = var.db_allocated_storage
-  max_allocated_storage        = 100
-  storage_type                 = "gp3"
-  storage_encrypted            = true
-  kms_key_id                   = aws_kms_key.application.arn
-  db_name                      = "governed_evidence"
-  username                     = "governed"
-  password                     = random_password.database.result
-  port                         = 5432
-  db_subnet_group_name         = aws_db_subnet_group.main.name
-  parameter_group_name         = aws_db_parameter_group.postgres.name
-  vpc_security_group_ids       = [aws_security_group.database.id]
-  publicly_accessible          = false
-  multi_az                     = false
-  backup_retention_period      = 7
+  identifier             = local.name
+  engine                 = "postgres"
+  engine_version         = "16.14"
+  instance_class         = var.db_instance_class
+  allocated_storage      = var.db_allocated_storage
+  max_allocated_storage  = 100
+  storage_type           = "gp3"
+  storage_encrypted      = true
+  kms_key_id             = aws_kms_key.application.arn
+  db_name                = "governed_evidence"
+  username               = "governed"
+  password               = random_password.database.result
+  port                   = 5432
+  db_subnet_group_name   = aws_db_subnet_group.main.name
+  parameter_group_name   = aws_db_parameter_group.postgres.name
+  vpc_security_group_ids = [aws_security_group.database.id]
+  publicly_accessible    = false
+  multi_az               = false
+  # The target AWS free-plan account permits one day of automated retention.
+  # Manual snapshots and governed S3 archives cover longer recovery exercises.
+  backup_retention_period      = 1
   backup_window                = "16:00-17:00"
   maintenance_window           = "sun:17:00-sun:18:00"
   auto_minor_version_upgrade   = true
@@ -44,7 +46,7 @@ resource "aws_db_instance" "postgres" {
   skip_final_snapshot          = !var.enable_deletion_protection
   final_snapshot_identifier    = var.enable_deletion_protection ? "${local.name}-final" : null
   copy_tags_to_snapshot        = true
-  performance_insights_enabled = true
+  performance_insights_enabled = false
 }
 
 resource "aws_secretsmanager_secret" "database" {
