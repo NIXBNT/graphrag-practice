@@ -268,7 +268,10 @@ resource "aws_cloudfront_distribution" "main" {
 
   viewer_certificate {
     cloudfront_default_certificate = true
-    minimum_protocol_version       = "TLSv1.2_2021"
+    # AWS fixes the protocol policy for the default *.cloudfront.net
+    # certificate. Enforcing TLSv1.2_2021 requires a custom domain and ACM
+    # certificate, which this domain-neutral POC deliberately does not assume.
+    minimum_protocol_version = "TLSv1"
   }
 
   logging_config {

@@ -32,6 +32,8 @@ Obtain explicit approval for IAM bootstrap, material AWS cost, DNS changes, and 
 
 Merge through reviewed CI. The main-branch workflow waits at the protected environment approval, assumes the repository/environment-scoped OIDC role, creates ECR repositories, and pushes commit-addressed immutable images. It applies a saved infrastructure plan with service counts at zero, obtains the provisioned Cognito/CloudFront coordinates, compiles and pushes a separate immutable Cognito-configured web image, then applies a second saved service-activation plan. Finally it stores a deployment manifest in the encrypted artifact bucket and checks `/healthz`.
 
+The domain-neutral POC uses CloudFront's default `*.cloudfront.net` certificate. AWS fixes the minimum-protocol setting for that certificate and reports `TLSv1`; use a controlled custom domain with an ACM certificate before production so the distribution can enforce `TLSv1.2_2021` explicitly.
+
 The public endpoint is CloudFront HTTPS with WAF. The ALB accepts only CloudFront origin addresses and a secret origin header. API routes validate Cognito bearer JWTs and tenant context in the application. The web app must complete Cognito authorization-code/PKCE before exposing authenticated content. `/healthz` and `/readyz` contain no sensitive state.
 
 Retrieve the one-time seeded assessor login only from an authorized operator session:
