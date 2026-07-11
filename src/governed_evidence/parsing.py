@@ -56,11 +56,31 @@ def _parse_xlsx(content: bytes) -> list[dict[str, Any]]:
     workbook = load_workbook(io.BytesIO(content), data_only=True, read_only=True)
     items = []
     for worksheet in workbook.worksheets:
-        for row in worksheet.iter_rows():
+        rows = list(worksheet.iter_rows())
+        headers = (
+            [str(cell.value) if cell.value is not None else f"column_{index + 1}" for index, cell in enumerate(rows[0])]
+            if rows
+            else []
+        )
+        for row_number, row in enumerate(rows, 1):
             for cell in row:
                 if cell.value is not None:
                     text = str(cell.value)
                     items.append(_item(text, {"kind": "xlsx", "worksheet": worksheet.title, "cell": cell.coordinate}))
+            if row_number > 1:
+                record = {headers[index]: cell.value for index, cell in enumerate(row) if cell.value is not None}
+                if record:
+                    items.append(
+                        _item(
+                            " | ".join(f"{key}={value}" for key, value in record.items()),
+                            {
+                                "kind": "xlsx",
+                                "worksheet": worksheet.title,
+                                "row": row_number,
+                                "range": f"{row[0].coordinate}:{row[-1].coordinate}",
+                            },
+                        )
+                    )
     return items
 
 
@@ -77,6 +97,14 @@ def _parse_csv(content: bytes) -> list[dict[str, Any]]:
                         {"kind": "csv", "row": row_number, "record_key": stable_key, "fields": [field]},
                     )
                 )
+        populated = {field: value for field, value in row.items() if value not in (None, "")}
+        if populated:
+            items.append(
+                _item(
+                    " | ".join(f"{key}={value}" for key, value in populated.items()),
+                    {"kind": "csv", "row": row_number, "record_key": stable_key, "fields": list(populated)},
+                )
+            )
     return items
 
 
@@ -95,6 +123,15 @@ def _parse_json(content: bytes) -> list[dict[str, Any]]:
         elif isinstance(node, list):
             for index, child in enumerate(node):
                 walk(child, f"{pointer}/{index}")
+                if isinstance(child, dict):
+                    items.append(
+                        _item(
+                            " | ".join(
+                                f"{key}={json.dumps(value, ensure_ascii=False)}" for key, value in child.items()
+                            ),
+                            {"kind": "json", "pointer": f"{pointer}/{index}", "record": True},
+                        )
+                    )
         else:
             text = json.dumps(node, ensure_ascii=False, separators=(",", ":"))
             items.append(_item(text, {"kind": "json", "pointer": pointer or ""}))
@@ -154,9 +191,17 @@ def claims_from_parse(canonical: dict[str, Any]) -> list[dict[str, Any]]:
     for item in canonical["items"]:
         text = item["text"]
         lowered = text.lower()
-        locator_terms = " ".join(str(value) for value in item["locator"].get("fields", []))
+        locator = item["locator"]
+        locator_terms = " ".join(str(value) for value in locator.get("fields", []))
+        pointer = str(locator.get("pointer", "")).lower()
         claim_type = "source_fact"
-        if any(term in locator_terms.lower() for term in ("sample", "result", "report")):
+        if "instrument_id=" in lowered and ("status=" in lowered or "due_on=" in lowered):
+            claim_type = "instrument_calibration"
+        elif "assay_id=" in lowered and ("status=" in lowered or "result=" in lowered):
+            claim_type = "assay_result"
+        elif "batch_id=" in lowered and "material_lot=" in lowered:
+            claim_type = "material_traceability"
+        elif any(term in locator_terms.lower() or term in pointer for term in ("sample", "result", "report", "assay")):
             claim_type = "evidence_relationship"
         elif "calibrat" in lowered:
             claim_type = "instrument_calibration"
