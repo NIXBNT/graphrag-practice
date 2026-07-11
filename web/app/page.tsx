@@ -23,7 +23,7 @@ export default function HomePage() {
   return <>
     <PageHeading
       title={`Good morning, ${persona.name.split(" ")[0]}`}
-      description={`${persona.tenant} · ${persona.site}`}
+      description={adminContext ? `${adminContext.tenant.name} · ADMIN bypass active` : `${persona.tenant} · ${persona.site}`}
       actions={<><button className="button" onClick={() => void refresh()}><RefreshCw size={16} />Refresh</button>{canManage && <Link href="/workspaces?create=true" className="button"><Plus size={16} />Workspace</Link>}{canUpload && <Link href="/evidence?upload=true" className="button button-primary"><Upload size={16} />Upload mock data</Link>}</>}
     />
 
