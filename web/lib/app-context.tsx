@@ -23,7 +23,10 @@ interface AppState {
 const Context = createContext<AppState | undefined>(undefined);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [personaId, setPersonaId] = useState<PersonaId>("steward");
+  // Cognito's provisioned POC user maps to the seeded assessor-demo identity.
+  // Local persona selection is a development-only concern and must not leak into
+  // an authenticated AWS session's displayed identity or capability-aware UI.
+  const [personaId, setPersonaId] = useState<PersonaId>(isCognitoMode ? "assessor" : "steward");
   const [data, setData] = useState<HomeSummary>(EMPTY_HOME);
   const [mode, setMode] = useState<AppState["mode"]>("loading");
   const [notice, setNotice] = useState<string>();
@@ -34,6 +37,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setAdminContext(readAdminContext());
     if (isCognitoMode && hasGlobalAdminClaim()) { setPersonaId("admin"); return; }
+    if (isCognitoMode) { setPersonaId("assessor"); return; }
     const stored = localStorage.getItem("governed-persona") as PersonaId | null;
     if (stored && personas.some((candidate) => candidate.id === stored)) setPersonaId(stored);
   }, []);
