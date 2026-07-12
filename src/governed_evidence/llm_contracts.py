@@ -34,7 +34,9 @@ class GroundedAnswer(BaseModel):
 
     claims: list[GroundedClaim]
     unsupported: bool
-    abstention_reason: str | None = Field(default=None, max_length=2000)
+    # Required even when null so provider strict-schema surfaces see every
+    # property in the required set.
+    abstention_reason: str | None = Field(max_length=2000)
 
     @model_validator(mode="after")
     def validate_answer_state(self) -> GroundedAnswer:
