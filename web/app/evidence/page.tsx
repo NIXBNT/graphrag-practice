@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { FileUp, FolderTree, Search, ShieldCheck, Upload, X } from "lucide-react";
+import { ExternalLink, FileUp, FolderTree, Search, ShieldCheck, Upload, X } from "lucide-react";
 import { PageHeading, Panel, SectionHeader, StatusBadge, Alert } from "@/components/ui";
 import { useApp } from "@/lib/app-context";
-import { api } from "@/lib/api";
+import { api, openOriginalRevision } from "@/lib/api";
 import type { EvidenceSource } from "@/lib/types";
 
 export default function EvidencePage() {
@@ -57,5 +57,13 @@ function UploadModal({ onClose }: { onClose: () => void }) {
 }
 
 function SourceDrawer({ source, onClose }: { source: EvidenceSource; onClose: () => void }) {
-  return <div className="drawer-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><aside className="source-drawer" role="dialog" aria-modal="true" aria-labelledby="source-title"><div className="modal-header"><div><span className={`format-icon format-${source.format.toLowerCase()}`}>{source.format}</span><h2 id="source-title">{source.name}</h2><p>{source.id} · immutable revision {source.version}</p></div><button className="icon-button" onClick={onClose} aria-label="Close source details"><X /></button></div><div className="drawer-body"><div className="source-summary"><StatusBadge status={source.status} /><span>{source.classification}</span></div><dl className="definition-list"><div><dt>Source collection</dt><dd>{source.collection}</dd></div><div><dt>Site scope</dt><dd>{source.site}</dd></div><div><dt>Content hash</dt><dd><code>{source.hash}</code></dd></div><div><dt>Claims</dt><dd>{source.claims} visible claims</dd></div><div><dt>Registered by</dt><dd>{source.owner} · {source.updated}</dd></div></dl><h3>Provenance path</h3><ol className="provenance"><li><strong>Original registered</strong><span>Immutable object and hash recorded</span></li><li><strong>{source.parse_version ?? "Parse pending"}</strong><span>{source.parse_hash ? `Parse hash ${source.parse_hash}` : "Awaiting parser output"}</span></li><li><strong>Claims projected</strong><span>{source.claims} authorised claims in current view</span></li></ol><Alert tone="info" title="Effective access">This source was returned by the permission-filtered evidence API for the active identity.</Alert></div></aside></div>;
+  const { persona } = useApp();
+  const [openError, setOpenError] = useState<string>();
+  const openOriginal = async () => {
+    if (!source.activeRevisionId) return;
+    setOpenError(undefined);
+    try { await openOriginalRevision(source.activeRevisionId, persona); }
+    catch (error) { setOpenError(error instanceof Error ? error.message : "The original document could not be opened"); }
+  };
+  return <div className="drawer-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><aside className="source-drawer" role="dialog" aria-modal="true" aria-labelledby="source-title"><div className="modal-header"><div><span className={`format-icon format-${source.format.toLowerCase()}`}>{source.format}</span><h2 id="source-title">{source.name}</h2><p>{source.id} · immutable revision {source.version}</p></div><button className="icon-button" onClick={onClose} aria-label="Close source details"><X /></button></div><div className="drawer-body"><div className="source-summary"><StatusBadge status={source.status} /><span>{source.classification}</span></div><dl className="definition-list"><div><dt>Source collection</dt><dd>{source.collection}</dd></div><div><dt>Site scope</dt><dd>{source.site}</dd></div><div><dt>Content hash</dt><dd><code>{source.hash}</code></dd></div><div><dt>Claims</dt><dd>{source.claims} visible claims</dd></div><div><dt>Registered by</dt><dd>{source.owner} · {source.updated}</dd></div></dl><button className="button" disabled={!source.activeRevisionId} onClick={() => void openOriginal()}><ExternalLink size={15} />Open original document</button><h3>Provenance path</h3><ol className="provenance"><li><strong>Original registered</strong><span>Immutable object and hash recorded</span></li><li><strong>{source.parse_version ?? "Parse pending"}</strong><span>{source.parse_hash ? `Parse hash ${source.parse_hash}` : "Awaiting parser output"}</span></li><li><strong>Claims projected</strong><span>{source.claims} authorised claims in current view</span></li></ol>{openError && <Alert tone="warning" title="Original unavailable">{openError}</Alert>}<Alert tone="info" title="Effective access">This source was returned by the permission-filtered evidence API for the active identity.</Alert></div></aside></div>;
 }

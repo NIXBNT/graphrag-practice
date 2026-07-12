@@ -94,6 +94,23 @@ async function requestBlob(path: string, options: RequestOptions = {}): Promise<
   return response.blob();
 }
 
+async function requestOriginal(path: string, options: RequestOptions = {}) {
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: headersFor(options),
+    credentials: "include",
+    cache: "no-store",
+  });
+  if (!response.ok) throw new ApiError(`Original document could not be opened (${response.status})`, response.status);
+  const disposition = response.headers.get("Content-Disposition") ?? "";
+  const encodedFilename = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1];
+  return {
+    blob: await response.blob(),
+    filename: encodedFilename ? decodeURIComponent(encodedFilename) : "original-document",
+    contentType: response.headers.get("Content-Type")?.split(";", 1)[0] ?? "application/octet-stream",
+  };
+}
+
 function record(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" ? value as Record<string, unknown> : {};
 }
@@ -110,6 +127,8 @@ function normaliseInvestigation(value: unknown, workspaces: Workspace[] = []): I
       locator: String(citation.display_locator ?? JSON.stringify(citation.locator ?? {})),
       excerpt: String(citation.preview ?? citation.excerpt ?? ""),
       verified: citation.validation_status === "valid",
+      sourceId: citation.source_id ? String(citation.source_id) : undefined,
+      revisionId: citation.revision_id ? String(citation.revision_id) : undefined,
     };
   }) : [];
   const workspaceId = String(item.workspace_id ?? "");
@@ -147,6 +166,10 @@ export const api = {
   createInvestigation: (question: string, workspaceId: string, persona: Persona) => request<Record<string, unknown>>("/investigations", {
     method: "POST", body: JSON.stringify({ question, workspace_id: workspaceId }), persona,
   }).then((item) => normaliseInvestigation(item)),
+  originalRevision: (revisionId: string, persona: Persona) => requestOriginal(
+    `/revisions/${encodeURIComponent(revisionId)}/original`,
+    { persona },
+  ),
   approveReport: (reportId: string, comment: string, persona: Persona) => request<Record<string, unknown>>(`/reports/${encodeURIComponent(reportId)}/approve`, {
     method: "POST", body: JSON.stringify({ comment }), persona,
   }),
@@ -160,6 +183,40 @@ export const api = {
   }),
   exitAdminContext: (persona: Persona) => request<void>("/admin/contexts/exit", { method: "POST", persona }),
 };
+
+export async function openOriginalRevision(revisionId: string, persona: Persona): Promise<void> {
+  const opened = window.open("about:blank", "_blank");
+  if (opened) opened.opener = null;
+  try {
+    const { blob, filename, contentType } = await api.originalRevision(revisionId, persona);
+    const url = URL.createObjectURL(blob);
+    const viewable = contentType === "application/pdf"
+      || contentType === "application/json"
+      || contentType.startsWith("text/")
+      || contentType.startsWith("image/");
+    if (opened && viewable) {
+      opened.document.title = filename;
+      opened.document.body.style.margin = "0";
+      const frame = opened.document.createElement("iframe");
+      frame.title = filename;
+      frame.src = url;
+      frame.style.width = "100vw";
+      frame.style.height = "100vh";
+      frame.style.border = "0";
+      opened.document.body.appendChild(frame);
+    } else {
+      opened?.close();
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = filename;
+      anchor.click();
+    }
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (error) {
+    opened?.close();
+    throw error;
+  }
+}
 
 export type ResourceResult<T> = { data: T; mode: "live" | "unavailable"; error?: string; correlationId?: string };
 
@@ -175,7 +232,13 @@ export async function loadResources(persona: Persona): Promise<ResourceResult<Ho
     if (![home.queue, home.sources, home.workspaces, home.investigations, home.reports].every(Array.isArray)) {
       throw new ApiError("Homepage read model is incomplete", 502);
     }
-    return { data: home, mode: "live" };
+    return {
+      data: {
+        ...home,
+        investigations: home.investigations.map((item) => normaliseInvestigation(item, home.workspaces)),
+      },
+      mode: "live",
+    };
   } catch (error) {
     const apiError = error instanceof ApiError ? error : undefined;
     return {

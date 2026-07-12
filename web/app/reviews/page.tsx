@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ChevronRight, FileCheck2, GitMerge, Link2, MessageSquareText, Search } from "lucide-react";
+import { ChevronRight, ExternalLink, FileCheck2, GitMerge, Link2, MessageSquareText, Search } from "lucide-react";
 import { Alert, PageHeading, Panel, SectionHeader, StatusBadge, Timestamp } from "@/components/ui";
 import { useApp } from "@/lib/app-context";
+import { openOriginalRevision } from "@/lib/api";
 
 const tabs = ["All reviews", "Candidate evidence", "Mappings", "Entity links", "Proposed findings", "Approvals"];
 const linkedTabs: Record<string, string> = {
@@ -50,11 +51,18 @@ export default function ReviewsPage() {
 }
 
 function ReviewDetail({ item }: { item: ReturnType<typeof useApp>["data"]["queue"][number] }) {
-  const evidence = Array.isArray(item.evidence) ? item.evidence as { source?: string; excerpt?: string; locator?: Record<string, unknown>; verified?: boolean }[] : [];
+  const { persona } = useApp();
+  const [openError, setOpenError] = useState<string>();
+  const evidence = Array.isArray(item.evidence) ? item.evidence as { source?: string; revision_id?: string; excerpt?: string; locator?: Record<string, unknown>; verified?: boolean }[] : [];
+  const openOriginal = async (revisionId: string) => {
+    setOpenError(undefined);
+    try { await openOriginalRevision(revisionId, persona); }
+    catch (error) { setOpenError(error instanceof Error ? error.message : "The original document could not be opened"); }
+  };
   return <><div className="review-detail-head"><div><span>{item.kind} · {item.id}</span><h2>{item.title}</h2><p>{item.workspace} · {item.site}</p></div><StatusBadge status={item.severity} /></div><div className="review-detail-body">
     <Alert tone="warning" title="Human decision required">Confidence and automated suggestions only prioritise this queue. They cannot activate evidence or create a governed finding.</Alert>
     <section><h3>Why this needs review</h3><p>{item.reason}</p></section>
-    <section><h3>Source-grounded evidence</h3>{evidence.map((entry, index) => <div className="evidence-excerpt" key={`${entry.source}-${index}`}><MessageSquareText /><span><strong>{entry.source}</strong><q>{entry.excerpt}</q><small>{JSON.stringify(entry.locator)} · {entry.verified ? "locator verified" : "validation unavailable"}</small></span></div>)}{!evidence.length && <p>The selected task contains no claim excerpts. Open its governed resource to inspect the complete bound payload.</p>}</section>
+    <section><h3>Source-grounded evidence</h3>{evidence.map((entry, index) => <div className="evidence-excerpt" key={`${entry.source}-${index}`}><MessageSquareText /><span><strong>{entry.source}</strong><q>{entry.excerpt}</q><small>{JSON.stringify(entry.locator)} · {entry.verified ? "locator verified" : "validation unavailable"}</small></span>{entry.revision_id && <button className="text-link" aria-label={`Open original ${entry.source ?? "document"}`} onClick={() => void openOriginal(entry.revision_id!)}><ExternalLink /></button>}</div>)}{!evidence.length && <p>The selected task contains no claim excerpts. Open its governed resource to inspect the complete bound payload.</p>}{openError && <Alert tone="warning" title="Original unavailable">{openError}</Alert>}</section>
     <section><h3>Decision rationale</h3><textarea aria-label="Decision rationale" placeholder="Record a clear, source-grounded reason…" /></section>
   </div><div className="review-detail-actions"><Link className="button button-primary" href={item.href}>Open governed resource<ChevronRight size={15} /></Link></div></>;
 }

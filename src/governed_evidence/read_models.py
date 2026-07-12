@@ -89,6 +89,7 @@ def source_summary(db: Session, source: Source) -> dict[str, Any]:
         "stable_key": source.stable_key,
         "parse_version": parse_artifact.parser_version if parse_artifact else None,
         "parse_hash": parse_artifact.content_hash if parse_artifact else None,
+        "activeRevisionId": revision.id if revision else None,
     }
 
 
@@ -117,6 +118,8 @@ def _workspace_results(db: Session, workspace: Workspace) -> tuple[AssessmentRun
                     {
                         "source_key": source.stable_key,
                         "source": source.title,
+                        "source_id": source.id,
+                        "revision_id": revision.id,
                         "claim_id": claim.id,
                         "claim_type": claim.claim_type,
                         "locator": claim.locator,

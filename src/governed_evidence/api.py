@@ -1,6 +1,9 @@
+import mimetypes
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
+from urllib.parse import quote
 
+import boto3
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -610,6 +613,51 @@ def revision_claims(
         raise _not_found()
     claims = db.scalars(select(Claim).where(Claim.revision_id == revision_id))
     return {"items": [_serialize(claim) for claim in claims], "next_cursor": None}
+
+
+@app.get("/api/v1/revisions/{revision_id}/original")
+def revision_original(
+    revision_id: str,
+    request: Request,
+    principal: Principal = Depends(require(VIEW_EVIDENCE)),
+    db: Session = Depends(get_db),
+) -> Response:
+    revision = db.get(SourceRevision, revision_id)
+    if not revision:
+        raise _not_found()
+    assert_tenant(revision.tenant_id, principal)
+    source = db.get(Source, revision.source_id)
+    if not source or source not in visible_sources(db, principal):
+        raise _not_found()
+
+    content = revision.content
+    settings = get_settings()
+    if settings.app_profile == "aws" and settings.s3_bucket:
+        key = f"tenants/{revision.tenant_id}/sources/{source.id}/revisions/{revision.id}/{revision.filename}"
+        stored = boto3.client(
+            "s3", region_name=settings.aws_region, endpoint_url=settings.aws_endpoint_url
+        ).get_object(Bucket=settings.s3_bucket, Key=key)
+        content = stored["Body"].read()
+
+    audit(db, principal, "source.original.read", "source_revision", revision.id, request.state.correlation_id)
+    db.commit()
+    extension = revision.filename.rsplit(".", 1)[-1].lower() if "." in revision.filename else ""
+    media_type = {
+        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "eml": "message/rfc822",
+        "msg": "application/vnd.ms-outlook",
+        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    }.get(extension) or mimetypes.guess_type(revision.filename)[0] or "application/octet-stream"
+    disposition = f"inline; filename*=UTF-8''{quote(revision.filename)}"
+    return Response(
+        content=content,
+        media_type=media_type,
+        headers={
+            "Content-Disposition": disposition,
+            "X-Content-Type-Options": "nosniff",
+            "ETag": f'"{revision.content_hash}"',
+        },
+    )
 
 
 @app.get("/api/v1/jobs/{job_id}", response_model=JobOut)

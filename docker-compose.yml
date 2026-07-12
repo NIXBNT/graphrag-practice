@@ -78,7 +78,11 @@ services:
       AWS_ENDPOINT_URL: http://localstack:4566
       S3_BUCKET: governed-evidence-local
       SQS_QUEUE_URL: http://sqs.ap-southeast-2.localhost.localstack.cloud:4566/000000000000/governed-evidence-local
-      LLM_PROVIDER: fake
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      LLM_PROFILE: ${LLM_PROFILE:-fake}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_INVESTIGATION_MODEL: ${LLM_INVESTIGATION_MODEL:-}
+      LLM_INVESTIGATION_REASONING_EFFORT: ${LLM_INVESTIGATION_REASONING_EFFORT:-low}
       EAGER_JOBS: "false"
       OBJECT_STORE_PATH: /data/objects
       CORS_ORIGINS: http://localhost:3000
@@ -111,7 +115,11 @@ services:
       AWS_ENDPOINT_URL: http://localstack:4566
       S3_BUCKET: governed-evidence-local
       SQS_QUEUE_URL: http://sqs.ap-southeast-2.localhost.localstack.cloud:4566/000000000000/governed-evidence-local
-      LLM_PROVIDER: fake
+      LLM_PROVIDER: ${LLM_PROVIDER:-fake}
+      LLM_PROFILE: ${LLM_PROFILE:-fake}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      LLM_INVESTIGATION_MODEL: ${LLM_INVESTIGATION_MODEL:-gpt-5-2025-08-07}
+      LLM_INVESTIGATION_REASONING_EFFORT: ${LLM_INVESTIGATION_REASONING_EFFORT:-low}
       EAGER_JOBS: "false"
       OBJECT_STORE_PATH: /data/objects
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4317

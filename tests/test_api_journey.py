@@ -79,6 +79,12 @@ def test_complete_governed_evidence_journey(client, steward_headers, assessor_he
     assert investigation.status_code == 201, investigation.text
     citation = investigation.json()["citations"][0]
     assert citation["validation_status"] == "valid"
+    original = client.get(f"/api/v1/revisions/{citation['revision_id']}/original", headers=assessor_headers)
+    assert original.status_code == 200
+    assert original.content == b"record,sample,result,report\n1,S-001,pass,approved\n"
+    assert original.headers["content-type"].startswith("text/csv")
+    assert "inline" in original.headers["content-disposition"]
+    assert "results.csv" in original.headers["content-disposition"]
     assert (
         client.post("/api/v1/citations/validate", headers=assessor_headers, json=citation).json()["validation_status"]
         == "valid"
@@ -120,6 +126,7 @@ def test_tenant_and_persona_isolation(client, steward_headers, assessor_headers)
     assert isolation_sources
     assert all(source["tenant_id"] == "tenant-isolation" for source in isolation_sources)
     assert client.get(f"/api/v1/sources/{upload['source']['id']}", headers=isolation).status_code == 404
+    assert client.get(f"/api/v1/revisions/{upload['revision_id']}/original", headers=isolation).status_code == 404
     assert all(
         item["tenant_id"] == "tenant-isolation"
         for item in client.get("/api/v1/search?q=S-001", headers=isolation).json()["items"]

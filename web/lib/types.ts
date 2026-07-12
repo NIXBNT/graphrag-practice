@@ -49,6 +49,8 @@ export interface QueueItem {
 export interface AssessmentEvidence {
   source_key?: string;
   source: string;
+  source_id?: string;
+  revision_id?: string;
   claim_id: string;
   claim_type: string;
   locator: Record<string, unknown>;
@@ -109,6 +111,7 @@ export interface EvidenceSource {
   stable_key?: string;
   parse_version?: string;
   parse_hash?: string;
+  activeRevisionId?: string;
 }
 
 export interface Investigation {
@@ -132,6 +135,8 @@ export interface Citation {
   locator: string;
   excerpt: string;
   verified: boolean;
+  sourceId?: string;
+  revisionId?: string;
 }
 
 export interface Report {

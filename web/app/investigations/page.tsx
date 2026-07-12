@@ -1,11 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ArrowRight, CheckCircle2, ChevronRight, CircleAlert, FileText, History, Search, Send, ShieldCheck, Sparkles } from "lucide-react";
-import { Alert, PageHeading, Panel, SectionHeader, StatusBadge } from "@/components/ui";
+import { ArrowRight, CheckCircle2, ChevronRight, CircleAlert, History, Search, Send } from "lucide-react";
+import { Alert, PageHeading, Panel, SectionHeader } from "@/components/ui";
 import { useApp } from "@/lib/app-context";
 import { api } from "@/lib/api";
 import type { Investigation } from "@/lib/types";
+import { InvestigationResponse } from "./investigation-response";
+
+const suggestedInvestigations = [
+  { question: "Was approval timely?", workspace: "Approval Timing Review" },
+  { question: "What evidence links OOS assay ASSAY-004 to a deviation?", workspace: "Assay Deviation Review" },
+  { question: "Which records disagree about material lot LOT-POLY-042?", workspace: "Coating Material Traceability" },
+  { question: "Which instrument has a calibration gap?", workspace: "Equipment Calibration Governance" },
+];
 
 export default function InvestigationsPage() {
   const { persona, data } = useApp();
@@ -23,11 +31,11 @@ export default function InvestigationsPage() {
     const workspace = data.workspaces.find((item) => item.id === workspaceId) ?? data.workspaces[0];
     const [question, setQuestion] = useState(""); const [busy, setBusy] = useState(false); const [error, setError] = useState<string>();
     const submit = async () => { if (!question.trim() || !workspace) return; setBusy(true); setError(undefined); try { const created = await api.createInvestigation(question, workspace.id, persona); onCreated(created); } catch (e) { setError(e instanceof Error ? e.message : "Investigation could not be started"); } finally { setBusy(false); } };
-    return <Panel className="composer"><SectionHeader title="New investigation" description="Explicitly scoped, permission-filtered and recorded as an immutable response" /><div className="composer-body"><Alert tone="info" title="Bounded analysis only">Retrieved evidence is treated as untrusted content. This action cannot activate evidence, change an assessment or create a governed finding.</Alert><div className="field-grid"><label className="field">Assessment workspace<select value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)}>{data.workspaces.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><label className="field">Pinned evidence baseline<input value={`${workspace?.baseline ?? ""} ${workspace?.baselineVersion ?? ""}`} readOnly /></label></div><label className="field question-field">Question<textarea autoFocus value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="For example: Was the assay run on calibrated equipment by trained analysts?" /></label><div className="suggested-questions"><span>Suggested questions</span>{["Which evidence supports approval before release?", "What evidence gaps are unresolved?", "Which instruments were valid at execution time?"].map((q) => <button onClick={() => setQuestion(q)} key={q}>{q}<ArrowRight /></button>)}</div>{error && <Alert tone="warning" title="Investigation failed">{error}</Alert>}</div><div className="modal-actions"><button className="button" onClick={() => setCompose(false)}>Cancel</button><button className="button button-primary" disabled={!question.trim() || busy} onClick={() => void submit()}><Send size={15} />{busy ? "Starting…" : "Run investigation"}</button></div></Panel>;
+    const chooseSuggestion = (suggestion: (typeof suggestedInvestigations)[number]) => {
+      setQuestion(suggestion.question);
+      const suggestedWorkspace = data.workspaces.find((item) => item.name === suggestion.workspace);
+      if (suggestedWorkspace) setWorkspaceId(suggestedWorkspace.id);
+    };
+    return <Panel className="composer"><SectionHeader title="New investigation" description="Explicitly scoped, permission-filtered and recorded as an immutable response" /><div className="composer-body"><Alert tone="info" title="Bounded analysis only">Retrieved evidence is treated as untrusted content. This action cannot activate evidence, change an assessment or create a governed finding.</Alert><div className="field-grid"><label className="field">Assessment workspace<select value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)}>{data.workspaces.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label><label className="field">Pinned evidence baseline<input value={`${workspace?.baseline ?? ""} ${workspace?.baselineVersion ?? ""}`} readOnly /></label></div><label className="field question-field">Question<textarea autoFocus value={question} onChange={(e) => setQuestion(e.target.value)} placeholder="For example: Was the assay run on calibrated equipment by trained analysts?" /></label><div className="suggested-questions"><span>Suggested questions</span>{suggestedInvestigations.map((suggestion) => <button type="button" onClick={() => chooseSuggestion(suggestion)} key={suggestion.question}>{suggestion.question}<ArrowRight /></button>)}</div>{error && <Alert tone="warning" title="Investigation failed">{error}</Alert>}</div><div className="modal-actions"><button className="button" onClick={() => setCompose(false)}>Cancel</button><button className="button button-primary" disabled={!question.trim() || busy} onClick={() => void submit()}><Send size={15} />{busy ? "Starting…" : "Run investigation"}</button></div></Panel>;
   }
-}
-
-function InvestigationResponse({ item }: { item: Investigation }) {
-  const [citation, setCitation] = useState(item.citations[0]);
-  return <Panel className="analysis-response"><div className="response-head"><div><span>Immutable analysis response · {item.id}</span><h2>{item.question}</h2><p>{item.workspace} · {item.baseline}</p></div><StatusBadge status={item.status} /></div><div className="response-body"><div className="response-classification"><ShieldCheck />MOCK DATA / NON-PRODUCTION · Analysis response, not governed evidence</div>{item.unsupported && <Alert tone="warning" title="Unsupported content identified">The available baseline does not establish every part of the question. The response explicitly abstains where evidence is insufficient.</Alert>}<div className="answer"><Sparkles /><div><h3>Evidence-grounded response</h3><p>{item.answer}</p></div></div><h3>Citations</h3><div className="citations">{item.citations.map((cite, index) => <button key={cite.id} onClick={() => setCitation(cite)} className={citation?.id === cite.id ? "selected" : ""}><span>{index + 1}</span><div><strong>{cite.label}</strong><small>{cite.source} · {cite.locator}</small></div><CheckCircle2 /></button>)}</div>{citation && <div className="citation-preview"><div><FileText /><strong>{citation.source}</strong><StatusBadge status={citation.verified ? "Locator verified" : "Invalid"} /></div><q>{citation.excerpt}</q><p>{citation.locator} · immutable cited-content hash verified</p><button className="text-link">Open source provenance<ChevronRight /></button></div>}</div><div className="trace-footer"><div><strong>Retrieval and generation trace</strong><span>{item.correlationId} · {item.duration} · {item.citations.length} visible citations</span></div><button className="button button-small">Inspect audit trace</button></div></Panel>;
 }
