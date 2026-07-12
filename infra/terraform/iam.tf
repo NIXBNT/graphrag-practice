@@ -89,6 +89,15 @@ resource "aws_iam_role_policy" "application" {
         Resource = aws_kms_key.application.arn
       },
       {
+        Sid    = "BedrockInference"
+        Effect = "Allow"
+        Action = ["bedrock:InvokeModel"]
+        Resource = [
+          "arn:aws:bedrock:*::foundation-model/*",
+          "arn:aws:bedrock:*:${data.aws_caller_identity.current.account_id}:inference-profile/*"
+        ]
+      },
+      {
         Sid      = "Telemetry"
         Effect   = "Allow"
         Action   = ["xray:PutTraceSegments", "xray:PutTelemetryRecords", "cloudwatch:PutMetricData", "logs:CreateLogStream", "logs:PutLogEvents"]

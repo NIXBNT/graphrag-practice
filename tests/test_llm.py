@@ -12,6 +12,8 @@ from governed_evidence.database import SessionLocal
 from governed_evidence.llm import (
     INVESTIGATION_OUTPUT_SCHEMA,
     INVESTIGATION_PROMPT_VERSION,
+    AnthropicMessagesProvider,
+    BedrockConverseProvider,
     EvidenceInput,
     FakeLLMProvider,
     OpenAIResponsesProvider,
@@ -234,3 +236,39 @@ def test_live_provider_configuration_requires_explicit_profile_key_and_model_sna
         Settings(llm_provider="openai", llm_profile="live")
     with pytest.raises(ValueError, match="latest alias"):
         Settings(llm_investigation_model="gpt-latest")
+
+
+def test_local_auto_provider_prefers_keys_and_falls_back_to_fake():
+    assert Settings().llm_provider == "fake"
+    assert Settings(openai_api_key="key").llm_provider == "openai"
+    assert Settings(anthropic_api_key="key").llm_provider == "anthropic"
+
+
+def test_anthropic_and_bedrock_structured_adapters_without_network():
+    payload = {"answer": "Supported [1]", "citation_indices": [1], "unsupported": False}
+    anthropic_response = SimpleNamespace(
+        id="msg-1",
+        model="claude-sonnet-4-5-20250929",
+        content=[SimpleNamespace(type="tool_use", input=payload)],
+        usage=SimpleNamespace(input_tokens=10, output_tokens=5),
+        model_dump=lambda **_: {"id": "msg-1", "model": "claude-sonnet-4-5-20250929"},
+    )
+    anthropic_client = SimpleNamespace(messages=SimpleNamespace(create=lambda **_: anthropic_response))
+    anthropic = AnthropicMessagesProvider(
+        Settings(llm_provider="anthropic", llm_profile="live", anthropic_api_key="key"), client=anthropic_client
+    )
+    assert anthropic.generate(_provider_request()).output_text == json.dumps(
+        payload, sort_keys=True, separators=(",", ":")
+    )
+
+    bedrock_client = SimpleNamespace(
+        converse=lambda **_: {
+            "output": {"message": {"content": [{"toolUse": {"input": payload}}]}},
+            "usage": {"inputTokens": 10, "outputTokens": 5},
+            "ResponseMetadata": {"RequestId": "request-1"},
+        }
+    )
+    bedrock = BedrockConverseProvider(Settings(), client=bedrock_client)
+    response = bedrock.generate(_provider_request())
+    assert response.response_id == "request-1"
+    assert response.output_text == json.dumps(payload, sort_keys=True, separators=(",", ":"))

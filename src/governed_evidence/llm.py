@@ -1,4 +1,4 @@
-"""Provider-neutral LLM contracts and deterministic/OpenAI implementations."""
+"""Provider-neutral LLM contracts and fake, OpenAI, Anthropic, and Bedrock implementations."""
 
 from __future__ import annotations
 
@@ -7,6 +7,9 @@ import time
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol
 
+import boto3
+from anthropic import Anthropic
+from botocore.exceptions import BotoCoreError, ClientError
 from openai import APIConnectionError, APIStatusError, APITimeoutError, InternalServerError, OpenAI, RateLimitError
 
 from governed_evidence.config import Settings
@@ -226,6 +229,105 @@ class OpenAIResponsesProvider:
         )
 
 
+def _anthropic_output(request: ProviderRequest, client: Any, model: str) -> ProviderResponse:
+    response = client.messages.create(
+        model=model,
+        max_tokens=request.budget.max_output_tokens,
+        system=request.system_prompt,
+        messages=[{"role": "user", "content": request.user_prompt}],
+        tools=[
+            {
+                "name": "grounded_investigation_answer",
+                "description": "Return the grounded answer",
+                "input_schema": request.output_schema,
+            }
+        ],
+        tool_choice={"type": "tool", "name": "grounded_investigation_answer"},
+    )
+    block = next((item for item in response.content if getattr(item, "type", None) == "tool_use"), None)
+    if block is None:
+        raise ProviderPermanentError("missing_structured_output")
+    output = json.dumps(block.input, sort_keys=True, separators=(",", ":"))
+    raw = response.model_dump(mode="json")
+    return ProviderResponse(
+        provider="anthropic",
+        response_id=str(response.id),
+        requested_model=request.model,
+        resolved_model=str(response.model),
+        output_text=output,
+        raw_response=raw,
+        usage=TokenUsage(
+            input_tokens=int(response.usage.input_tokens), output_tokens=int(response.usage.output_tokens)
+        ),
+    )
+
+
+class AnthropicMessagesProvider:
+    name = "anthropic"
+
+    def __init__(self, settings: Settings, client: Any | None = None) -> None:
+        if not settings.anthropic_api_key:
+            raise ValueError("Anthropic provider requires ANTHROPIC_API_KEY")
+        self._client = client or Anthropic(api_key=settings.anthropic_api_key.get_secret_value(), max_retries=0)
+
+    def generate(self, request: ProviderRequest) -> ProviderResponse:
+        try:
+            return _anthropic_output(request, self._client, request.model)
+        except ProviderError:
+            raise
+        except Exception as exc:
+            raise ProviderPermanentError(type(exc).__name__) from exc
+
+
+class BedrockConverseProvider:
+    name = "bedrock"
+
+    def __init__(self, settings: Settings, client: Any | None = None) -> None:
+        self._client = client or boto3.client(
+            "bedrock-runtime", region_name=settings.aws_region, endpoint_url=settings.aws_endpoint_url
+        )
+
+    def generate(self, request: ProviderRequest) -> ProviderResponse:
+        try:
+            response = self._client.converse(
+                modelId=request.model,
+                system=[{"text": request.system_prompt}],
+                messages=[{"role": "user", "content": [{"text": request.user_prompt}]}],
+                inferenceConfig={"maxTokens": request.budget.max_output_tokens},
+                toolConfig={
+                    "tools": [
+                        {
+                            "toolSpec": {
+                                "name": "grounded_investigation_answer",
+                                "description": "Return the grounded answer",
+                                "inputSchema": {"json": request.output_schema},
+                            }
+                        }
+                    ],
+                    "toolChoice": {"tool": {"name": "grounded_investigation_answer"}},
+                },
+            )
+        except (BotoCoreError, ClientError) as exc:
+            raise ProviderTransientError(type(exc).__name__) from exc
+        blocks = response["output"]["message"]["content"]
+        tool = next((block["toolUse"] for block in blocks if "toolUse" in block), None)
+        if tool is None:
+            raise ProviderPermanentError("missing_structured_output")
+        output = json.dumps(tool["input"], sort_keys=True, separators=(",", ":"))
+        usage = response.get("usage", {})
+        return ProviderResponse(
+            provider=self.name,
+            response_id=str(response.get("ResponseMetadata", {}).get("RequestId", "bedrock")),
+            requested_model=request.model,
+            resolved_model=request.model,
+            output_text=output,
+            raw_response=response,
+            usage=TokenUsage(
+                input_tokens=int(usage.get("inputTokens", 0)), output_tokens=int(usage.get("outputTokens", 0))
+            ),
+        )
+
+
 def estimate_tokens(text: str) -> int:
     """Conservative provider-neutral preflight estimate used only for budget rejection."""
     return max(1, (len(text.encode("utf-8")) + 2) // 3)
@@ -259,6 +361,10 @@ def execute_with_retry(provider: LLMProvider, request: ProviderRequest) -> Provi
 def build_provider(settings: Settings) -> LLMProvider:
     if settings.llm_provider == "openai":
         return OpenAIResponsesProvider(settings)
+    if settings.llm_provider == "anthropic":
+        return AnthropicMessagesProvider(settings)
+    if settings.llm_provider == "bedrock":
+        return BedrockConverseProvider(settings)
     return FakeLLMProvider(settings.llm_fake_mode)
 
 

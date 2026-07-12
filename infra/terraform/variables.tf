@@ -98,11 +98,19 @@ variable "graph_backend" {
 }
 variable "llm_provider" {
   type    = string
-  default = "fake"
+  default = "bedrock"
   validation {
-    condition     = contains(["fake", "openai"], var.llm_provider)
-    error_message = "llm_provider must be fake or openai."
+    condition     = contains(["fake", "openai", "bedrock"], var.llm_provider)
+    error_message = "llm_provider must be fake, openai, or bedrock."
   }
+}
+variable "bedrock_text_model_id" {
+  type    = string
+  default = "au.anthropic.claude-sonnet-4-5-20250929-v1:0"
+}
+variable "bedrock_embedding_model_id" {
+  type    = string
+  default = "amazon.titan-embed-text-v2:0"
 }
 variable "enable_deletion_protection" {
   type    = bool

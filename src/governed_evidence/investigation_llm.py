@@ -130,7 +130,11 @@ def generate_investigation(
         for index, citation in enumerate(citations, 1)
     )
     system_prompt, user_prompt = _prompts(normalized_question, evidence)
-    requested_model = settings.llm_investigation_model if settings.llm_provider == "openai" else "deterministic-fake-v1"
+    requested_model = {
+        "openai": settings.llm_investigation_model,
+        "anthropic": settings.anthropic_model,
+        "bedrock": settings.bedrock_text_model_id,
+    }.get(settings.llm_provider, "deterministic-fake-v1")
     request = ProviderRequest(
         workflow="investigation",
         prompt_template_version=INVESTIGATION_PROMPT_VERSION,
@@ -150,7 +154,7 @@ def generate_investigation(
             + budget.max_output_tokens * budget.output_usd_per_million
         )
         / 1_000_000
-        if settings.llm_provider == "openai"
+        if settings.llm_provider != "fake"
         else 0.0
     )
     prior_daily_spend = _daily_spend_usd(db, principal.tenant_id)
@@ -219,7 +223,7 @@ def generate_investigation(
                 semaphore.release()
 
     usage = provider_response.usage if provider_response else None
-    cost_usd = usage_cost_usd(usage, budget) if usage and settings.llm_provider == "openai" else 0.0
+    cost_usd = usage_cost_usd(usage, budget) if usage and settings.llm_provider != "fake" else 0.0
     if (
         provider_response
         and usage

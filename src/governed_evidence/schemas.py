@@ -138,9 +138,7 @@ class EnvironmentResetCreate(BaseModel):
 
 
 class ProjectionRebuildCreate(BaseModel):
-    model_id: Literal["deterministic-hash-embedding-v1", "deterministic-hash-embedding-v2"] = (
-        "deterministic-hash-embedding-v1"
-    )
+    model_id: str | None = None
     force: bool = False
 
 

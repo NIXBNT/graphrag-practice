@@ -1,3 +1,4 @@
+import json
 import math
 import re
 from hashlib import sha256 as hashlib_sha256
@@ -7,6 +8,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
 from governed_evidence.auth import Principal
+from governed_evidence.config import get_settings
 from governed_evidence.models import (
     Claim,
     LedgerCheckpoint,
@@ -57,6 +59,15 @@ def bump_ledger_version(db: Session, tenant_id: str) -> int:
 
 
 def _embedding(text: str, model_id: str = DEFAULT_MODEL_ID) -> list[float]:
+    if model_id.startswith("amazon.titan-embed-text"):
+        settings = get_settings()
+        response = (
+            __import__("boto3")
+            .client("bedrock-runtime", region_name=settings.aws_region, endpoint_url=settings.aws_endpoint_url)
+            .invoke_model(modelId=model_id, body=json.dumps({"inputText": text, "normalize": True}))
+        )
+        payload = json.loads(response["body"].read())
+        return [float(value) for value in payload["embedding"]]
     if model_id not in SUPPORTED_MODEL_IDS:
         raise ValueError("Unsupported embedding model")
     vector = [0.0] * DIMENSIONS
@@ -220,9 +231,12 @@ def require_healthy_projection(
 
 
 def rebuild_projection(
-    db: Session, tenant_id: str, model_id: str = DEFAULT_MODEL_ID, *, force: bool = False
+    db: Session, tenant_id: str, model_id: str | None = None, *, force: bool = False
 ) -> tuple[ProjectionGeneration, bool]:
-    if model_id not in SUPPORTED_MODEL_IDS:
+    settings = get_settings()
+    model_id = model_id or (settings.bedrock_embedding_model_id if settings.app_profile == "aws" else DEFAULT_MODEL_ID)
+    supported_model_ids = SUPPORTED_MODEL_IDS | {settings.bedrock_embedding_model_id}
+    if model_id not in supported_model_ids:
         raise ValueError("Unsupported embedding model")
     ensure_ledger_checkpoint(db, tenant_id)
     # Serialise generation promotion per tenant. SQS is at-least-once and two
@@ -238,14 +252,17 @@ def rebuild_projection(
         db.scalar(select(func.max(ProjectionGeneration.generation)).where(ProjectionGeneration.tenant_id == tenant_id))
         or 0
     ) + 1
+    embedding_provider = "bedrock" if model_id.startswith("amazon.titan-embed-text") else EMBEDDING_PROVIDER
+    sample_embedding = _embedding("projection dimension probe", model_id)
+    dimensions = len(sample_embedding)
     generation = ProjectionGeneration(
         tenant_id=tenant_id,
         generation=next_number,
         status="building",
         ledger_version=checkpoint.version,
-        embedding_provider=EMBEDDING_PROVIDER,
+        embedding_provider=embedding_provider,
         embedding_model_id=model_id,
-        dimensions=DIMENSIONS,
+        dimensions=dimensions,
         normalisation_version=NORMALISATION_VERSION,
         chunking_version=CHUNKING_VERSION,
         validation={"golden_self_similarity": 1.0, "deterministic": True},
@@ -339,9 +356,9 @@ def rebuild_projection(
                 generation_id=generation.id,
                 site_id=claim_node.site_id,
                 claim_id=claim.id,
-                provider=EMBEDDING_PROVIDER,
+                provider=embedding_provider,
                 model_id=model_id,
-                dimensions=DIMENSIONS,
+                dimensions=dimensions,
                 normalisation_version=NORMALISATION_VERSION,
                 chunking_version=CHUNKING_VERSION,
                 content_hash=sha256(text),
