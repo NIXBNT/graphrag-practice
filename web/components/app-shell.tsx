@@ -9,6 +9,7 @@ import { personas } from "@/lib/demo-data";
 import type { Capability } from "@/lib/types";
 import { beginCognitoLogout, isCognitoMode } from "@/lib/auth";
 import { storeAdminContext } from "@/lib/api";
+import { visibleReviewQueue } from "@/lib/review-queue";
 
 const nav: { href: string; label: string; icon: typeof Home; capability?: Capability }[] = [
   { href: "/", label: "Home", icon: Home },
@@ -25,6 +26,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { persona, setPersona, data, mode, notice, adminContext, exitAdminContext } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [choosingContext, setChoosingContext] = useState(false);
+  const reviewQueue = visibleReviewQueue(data.queue, persona.capabilities, Boolean(adminContext));
   const hasCapability = (capability: Capability) => Boolean(adminContext) || persona.capabilities.includes(capability);
   const visibleNav = nav.filter((item) => item.label === "Reviews"
     ? Boolean(adminContext) || persona.capabilities.some((capability) => ["evidence:upload", "assessment:run", "report:approve"].includes(capability))
@@ -49,7 +51,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <form className="global-search" action="/evidence" method="get"><Search size={17} aria-hidden="true" /><label className="sr-only" htmlFor="global-search">Search governed evidence</label><input id="global-search" name="q" type="search" placeholder="Search governed evidence…" /><kbd>↵</kbd></form>
         <div className="top-actions">
           <span className={`api-mode api-mode-${mode}`} title={notice ?? "API connection status"}>{mode === "live" ? "Live API" : mode === "loading" ? "Connecting" : "API unavailable"}</span>
-          <Link href="/reviews" className="icon-button notification-button" aria-label={`${data.queue.length} review tasks`}><Bell /><span>{data.queue.length}</span></Link>
+          <Link href="/reviews" className="icon-button notification-button" aria-label={`${reviewQueue.length} review tasks`}><Bell /><span>{reviewQueue.length}</span></Link>
           <div className="identity"><span className="avatar">{persona.initials}</span><span className="identity-copy"><strong>{persona.name}</strong><small>{persona.title}</small></span><ChevronDown size={15} /></div>
           {isCognitoMode && <button className="logout-button" type="button" onClick={logout}><LogOut size={17} /><span>Log out</span></button>}
         </div>
@@ -69,7 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <nav>
             {visibleNav.map((item) => {
               const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-              return <Link key={item.href} href={item.href} className={active ? "active" : ""} aria-current={active ? "page" : undefined} onClick={() => setMobileOpen(false)}><item.icon size={19} /><span>{item.label}</span>{item.label === "Reviews" && <b>{data.queue.filter((task) => Boolean(adminContext) || persona.capabilities.includes(task.capability)).length}</b>}</Link>;
+              return <Link key={item.href} href={item.href} className={active ? "active" : ""} aria-current={active ? "page" : undefined} onClick={() => setMobileOpen(false)}><item.icon size={19} /><span>{item.label}</span>{item.label === "Reviews" && <b>{reviewQueue.length}</b>}</Link>;
             })}
           </nav>
           <div className="sidebar-foot"><FileCheck2 size={17} /><span>Environment<br /><strong>POC · AU</strong></span></div>
