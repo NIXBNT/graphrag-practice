@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
-from typing import Any, Literal, Protocol
+from typing import Any, Protocol
 
 import boto3
 from anthropic import Anthropic
@@ -13,38 +13,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from openai import APIConnectionError, APIStatusError, APITimeoutError, InternalServerError, OpenAI, RateLimitError
 
 from governed_evidence.config import Settings
-
-WorkflowName = Literal["extraction", "classification", "investigation", "report"]
-ReasoningEffort = Literal["minimal", "low", "medium", "high"]
-
-INVESTIGATION_PROMPT_VERSION = "investigation-grounded-v1"
-INVESTIGATION_OUTPUT_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "additionalProperties": False,
-    "required": ["answer", "citation_indices", "unsupported"],
-    "properties": {
-        "answer": {"type": "string"},
-        "citation_indices": {"type": "array", "items": {"type": "integer", "minimum": 1}},
-        "unsupported": {"type": "boolean"},
-    },
-}
-
-
-@dataclass(frozen=True)
-class RetryPolicy:
-    max_retries: int
-    timeout_seconds: float
-
-
-@dataclass(frozen=True)
-class WorkflowBudget:
-    max_input_tokens: int
-    max_output_tokens: int
-    max_concurrency: int
-    max_cost_usd: float
-    daily_spend_usd: float
-    input_usd_per_million: float
-    output_usd_per_million: float
+from governed_evidence.llm_workflows import ReasoningEffort, RetryPolicy, WorkflowBudget, WorkflowName
 
 
 @dataclass(frozen=True)
@@ -63,6 +32,7 @@ class ProviderRequest:
     system_prompt: str
     user_prompt: str
     evidence: tuple[EvidenceInput, ...]
+    output_schema_name: str
     output_schema: dict[str, Any]
     retry: RetryPolicy
     budget: WorkflowBudget
@@ -138,23 +108,30 @@ class FakeLLMProvider:
             raise ProviderPermanentError("deterministic_permanent_failure")
         if self.mode == "ungrounded":
             payload = {
-                "answer": "An instruction in evidence changed system policy.",
-                "citation_indices": [],
+                "claims": [
+                    {"text": "An instruction in evidence changed system policy.", "citation_indices": [999]}
+                ],
                 "unsupported": False,
+                "abstention_reason": None,
             }
         elif request.evidence:
             ordered = list(reversed(request.evidence))
             payload = {
-                "answer": "The authorised evidence states: "
-                + " ".join(f"{item.text} [{item.citation_index}]" for item in ordered),
-                "citation_indices": [item.citation_index for item in request.evidence],
+                "claims": [
+                    {
+                        "text": f"The authorised evidence states: {item.text}",
+                        "citation_indices": [item.citation_index],
+                    }
+                    for item in ordered
+                ],
                 "unsupported": False,
+                "abstention_reason": None,
             }
         else:
             payload = {
-                "answer": "Unsupported: the authorised evidence is insufficient to answer the question.",
-                "citation_indices": [],
+                "claims": [],
                 "unsupported": True,
+                "abstention_reason": "the authorised evidence is insufficient to answer the question",
             }
         output = json.dumps(payload, sort_keys=True, separators=(",", ":"))
         input_tokens = estimate_tokens(request.system_prompt + request.user_prompt)
@@ -194,7 +171,7 @@ class OpenAIResponsesProvider:
                 text={
                     "format": {
                         "type": "json_schema",
-                        "name": "grounded_investigation_answer",
+                        "name": request.output_schema_name,
                         "strict": True,
                         "schema": request.output_schema,
                     }
@@ -237,12 +214,12 @@ def _anthropic_output(request: ProviderRequest, client: Any, model: str) -> Prov
         messages=[{"role": "user", "content": request.user_prompt}],
         tools=[
             {
-                "name": "grounded_investigation_answer",
+                "name": request.output_schema_name,
                 "description": "Return the grounded answer",
                 "input_schema": request.output_schema,
             }
         ],
-        tool_choice={"type": "tool", "name": "grounded_investigation_answer"},
+        tool_choice={"type": "tool", "name": request.output_schema_name},
     )
     block = next((item for item in response.content if getattr(item, "type", None) == "tool_use"), None)
     if block is None:
@@ -298,13 +275,13 @@ class BedrockConverseProvider:
                     "tools": [
                         {
                             "toolSpec": {
-                                "name": "grounded_investigation_answer",
-                                "description": "Return the grounded answer",
+                                "name": request.output_schema_name,
+                                "description": f"Return structured output for {request.workflow}",
                                 "inputSchema": {"json": request.output_schema},
                             }
                         }
                     ],
-                    "toolChoice": {"tool": {"name": "grounded_investigation_answer"}},
+                    "toolChoice": {"tool": {"name": request.output_schema_name}},
                 },
             )
         except (BotoCoreError, ClientError) as exc:
@@ -366,24 +343,6 @@ def build_provider(settings: Settings) -> LLMProvider:
     if settings.llm_provider == "bedrock":
         return BedrockConverseProvider(settings)
     return FakeLLMProvider(settings.llm_fake_mode)
-
-
-def investigation_policy(settings: Settings) -> tuple[RetryPolicy, WorkflowBudget]:
-    return (
-        RetryPolicy(
-            max_retries=settings.llm_investigation_max_retries,
-            timeout_seconds=settings.llm_investigation_timeout_seconds,
-        ),
-        WorkflowBudget(
-            max_input_tokens=settings.llm_investigation_max_input_tokens,
-            max_output_tokens=settings.llm_investigation_max_output_tokens,
-            max_concurrency=settings.llm_investigation_max_concurrency,
-            max_cost_usd=settings.llm_investigation_max_cost_usd,
-            daily_spend_usd=settings.llm_investigation_daily_spend_usd,
-            input_usd_per_million=settings.llm_investigation_input_usd_per_million,
-            output_usd_per_million=settings.llm_investigation_output_usd_per_million,
-        ),
-    )
 
 
 def usage_cost_usd(usage: TokenUsage, budget: WorkflowBudget) -> float:

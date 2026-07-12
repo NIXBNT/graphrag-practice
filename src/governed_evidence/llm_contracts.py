@@ -16,7 +16,7 @@ class GroundedClaim(BaseModel):
     citation_indices: list[int] = Field(min_length=1)
 
     @model_validator(mode="after")
-    def validate_citations(self) -> "GroundedClaim":
+    def validate_citations(self) -> GroundedClaim:
         if any(index < 1 for index in self.citation_indices):
             raise ValueError("citation indices must be positive")
         if len(set(self.citation_indices)) != len(self.citation_indices):
@@ -37,7 +37,7 @@ class GroundedAnswer(BaseModel):
     abstention_reason: str | None = Field(default=None, max_length=2000)
 
     @model_validator(mode="after")
-    def validate_answer_state(self) -> "GroundedAnswer":
+    def validate_answer_state(self) -> GroundedAnswer:
         if self.unsupported:
             if self.claims:
                 raise ValueError("an abstention cannot contain factual claims")
