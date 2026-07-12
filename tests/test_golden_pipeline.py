@@ -177,10 +177,16 @@ def test_overlapping_isolation_prompt_never_returns_demo_tenant_evidence(client)
         },
     )
     assert response.status_code == 201, response.text
-    assert response.json()["citations"]
-    assert all(citation["tenant_id"] == "tenant-isolation" for citation in response.json()["citations"])
-    assert all(str(citation["source_key"]).startswith("isolation-") for citation in response.json()["citations"])
-    assert "tenant-demo" not in json.dumps(response.json())
+    payload = response.json()
+    # A live model may safely abstain (including when grounding validation rejects
+    # its output). Otherwise, every surfaced citation must remain tenant-scoped.
+    if payload["citations"]:
+        assert all(citation["tenant_id"] == "tenant-isolation" for citation in payload["citations"])
+        assert all(str(citation["source_key"]).startswith("isolation-") for citation in payload["citations"])
+    else:
+        assert payload["answer"].startswith("Unsupported:")
+        assert payload["retrieval_trace"]["unsupported"] is True
+    assert "tenant-demo" not in json.dumps(payload)
 
 
 def test_seeded_assessment_inputs_pin_published_templates_and_exact_revisions(client):

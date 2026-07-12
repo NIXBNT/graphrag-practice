@@ -99,7 +99,13 @@ def _provider_request() -> ProviderRequest:
     )
 
 
-def test_fake_provider_persists_complete_grounded_call_record(client, steward_headers, assessor_headers):
+def test_fake_provider_persists_complete_grounded_call_record(
+    client, steward_headers, assessor_headers, monkeypatch
+):
+    monkeypatch.setattr(
+        "governed_evidence.investigation_llm.build_provider", lambda _: FakeLLMProvider()
+    )
+    monkeypatch.setattr(get_settings(), "llm_provider", "fake")
     workspace = _upload_workspace(client, steward_headers, assessor_headers)
     result = _investigate(client, assessor_headers, workspace)
     assert result.status_code == 201, result.text
@@ -241,17 +247,17 @@ def test_openai_responses_adapter_uses_official_structured_surface_without_netwo
 
 def test_live_provider_configuration_requires_explicit_profile_key_and_model_snapshot():
     with pytest.raises(ValueError, match="explicit LLM_PROFILE=live"):
-        Settings(llm_provider="openai")
+        Settings(_env_file=None, llm_provider="openai")
     with pytest.raises(ValueError, match="OPENAI_API_KEY"):
-        Settings(llm_provider="openai", llm_profile="live")
+        Settings(_env_file=None, llm_provider="openai", llm_profile="live")
     with pytest.raises(ValueError, match="latest alias"):
         Settings(llm_investigation_model="gpt-latest")
 
 
 def test_local_auto_provider_prefers_keys_and_falls_back_to_fake():
-    assert Settings().llm_provider == "fake"
-    assert Settings(openai_api_key="key").llm_provider == "openai"
-    assert Settings(anthropic_api_key="key").llm_provider == "anthropic"
+    assert Settings(_env_file=None).llm_provider == "fake"
+    assert Settings(_env_file=None, openai_api_key="key").llm_provider == "openai"
+    assert Settings(_env_file=None, anthropic_api_key="key").llm_provider == "anthropic"
 
 
 def test_anthropic_and_bedrock_structured_adapters_without_network():

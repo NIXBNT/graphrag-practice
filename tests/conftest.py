@@ -14,8 +14,9 @@ os.environ["S3_BUCKET"] = ""
 os.environ["ARCHIVE_BUCKET"] = ""
 os.environ["SQS_QUEUE_URL"] = ""
 os.environ["AWS_ENDPOINT_URL"] = ""
-os.environ["OPENAI_API_KEY"] = ""
-os.environ["ANTHROPIC_API_KEY"] = ""
+# Do not mask provider credentials here. Settings loads the developer's .env and
+# resolves LLM_PROVIDER=auto to OpenAI when OPENAI_API_KEY is available, with the
+# deterministic fake provider as the no-credential fallback.
 os.environ["LLM_PROVIDER"] = "auto"
 os.environ["LLM_PROFILE"] = "auto"
 os.environ["ADMIN_CONTEXT_SIGNING_SECRET"] = "local-admin-context-secret-not-for-production"
