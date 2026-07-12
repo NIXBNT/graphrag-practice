@@ -634,20 +634,24 @@ def revision_original(
     settings = get_settings()
     if settings.app_profile == "aws" and settings.s3_bucket:
         key = f"tenants/{revision.tenant_id}/sources/{source.id}/revisions/{revision.id}/{revision.filename}"
-        stored = boto3.client(
-            "s3", region_name=settings.aws_region, endpoint_url=settings.aws_endpoint_url
-        ).get_object(Bucket=settings.s3_bucket, Key=key)
+        stored = boto3.client("s3", region_name=settings.aws_region, endpoint_url=settings.aws_endpoint_url).get_object(
+            Bucket=settings.s3_bucket, Key=key
+        )
         content = stored["Body"].read()
 
     audit(db, principal, "source.original.read", "source_revision", revision.id, request.state.correlation_id)
     db.commit()
     extension = revision.filename.rsplit(".", 1)[-1].lower() if "." in revision.filename else ""
-    media_type = {
-        "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        "eml": "message/rfc822",
-        "msg": "application/vnd.ms-outlook",
-        "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-    }.get(extension) or mimetypes.guess_type(revision.filename)[0] or "application/octet-stream"
+    media_type = (
+        {
+            "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "eml": "message/rfc822",
+            "msg": "application/vnd.ms-outlook",
+            "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }.get(extension)
+        or mimetypes.guess_type(revision.filename)[0]
+        or "application/octet-stream"
+    )
     disposition = f"inline; filename*=UTF-8''{quote(revision.filename)}"
     return Response(
         content=content,

@@ -112,7 +112,9 @@ def _workspace_results(db: Session, workspace: Workspace) -> tuple[AssessmentRun
         evidence = []
         for claim in db.scalars(select(Claim).where(Claim.id.in_(result.evidence_claim_ids))):
             revision = db.get(SourceRevision, claim.revision_id)
-            source = db.get(Source, revision.source_id) if revision else None
+            if revision is None:
+                continue
+            source = db.get(Source, revision.source_id)
             if source:
                 evidence.append(
                     {
