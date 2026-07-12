@@ -16,7 +16,7 @@ The application does not use display fixtures for domain data. The polished UI i
 - Explicit workspace baselines that pin exact revision and claim IDs.
 - Named deterministic rules that discover calibration gaps, material-lot conflicts, OOS/deviation links, late approvals and active/superseded SOP evidence.
 - Immutable proposed findings and assessment execution traces.
-- Bounded investigations whose returned claims are validated back to source hashes and locators.
+- Bounded investigations with typed, claim-level attribution; every returned factual claim is validated against supplied citation indices and resolved back to source hashes and locators.
 - Evidence-derived PDF reports and ZIP evidence packs containing canonical assessment JSON and the exact pinned source files.
 - A frontend read model assembled from persisted resources only.
 - Golden tests for prompt → evidence bundle → rule → report validity, unsupported questions and tenant isolation.
@@ -192,4 +192,10 @@ docs/                    ADRs, runbooks, UX reference and hardcode audit
 
 This remains a non-production proof of concept. It does not claim regulatory validation, GxP compliance, certification or electronic signatures. Parsing targets generated text-native records and does not provide OCR. Domain rules cover the checked-in fictional scenarios, not arbitrary laboratory schemas. Source collections, mapping review, entity resolution, invitations and several enterprise controls in `SPEC.md` are not presented as working UI actions until their persisted workflows exist.
 
-AI output is never promoted to governed evidence and cannot change assessment status or create a governed finding. The offline provider is deterministic for testability; a live OpenAI investigation provider requires an explicit `LLM_PROVIDER=openai`, `LLM_PROFILE=live`, API key and pinned model ID.
+AI output is never promoted to governed evidence and cannot change assessment status or create a governed finding. The offline provider is deterministic for testability. Live investigations require `LLM_PROFILE=live`, an explicit provider, and a pinned model ID (aliases containing `latest` are rejected):
+
+- OpenAI: `LLM_PROVIDER=openai`, `OPENAI_API_KEY`, and `LLM_INVESTIGATION_MODEL`.
+- Anthropic: `LLM_PROVIDER=anthropic`, `ANTHROPIC_API_KEY`, and `ANTHROPIC_MODEL`.
+- Amazon Bedrock: `LLM_PROVIDER=bedrock`, AWS credentials/role access, `AWS_REGION`, and `BEDROCK_TEXT_MODEL_ID`. The AWS application profile selects Bedrock by default when the provider is `auto`.
+
+The standard test suite clears inherited provider credentials and forces automatic provider selection back to the deterministic fake provider, so a developer's local `.env` cannot accidentally make tests nondeterministic or billable.
