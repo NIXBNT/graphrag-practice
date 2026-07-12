@@ -83,3 +83,17 @@ export function hasGlobalAdminClaim() {
 export function hasCognitoSession() { return Boolean(getTokens()); }
 
 export function clearTokens() { sessionStorage.removeItem(TOKEN_KEY); }
+
+/** Clear the local session and end the Cognito Hosted UI session. */
+export function beginCognitoLogout() {
+  clearTokens();
+  sessionStorage.removeItem(VERIFIER_KEY);
+  sessionStorage.removeItem(STATE_KEY);
+  if (!cognitoConfigured) {
+    window.location.assign("/");
+    return;
+  }
+  const logoutUri = `${window.location.origin}/`;
+  const query = new URLSearchParams({ client_id: CLIENT_ID!, logout_uri: logoutUri });
+  window.location.assign(`${domain()}/logout?${query}`);
+}

@@ -44,6 +44,8 @@ kbd { padding: 2px 6px; border: 1px solid var(--line); border-radius: 5px; backg
 .identity-copy { display: flex; flex-direction: column; max-width: 160px; }
 .identity-copy strong { font-size: 12px; }
 .identity-copy small { color: var(--green); font-size: 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.logout-button { min-height: 36px; padding: 7px 10px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line-strong); border-radius: 7px; background: #fff; color: var(--green-dark); font-size: 11px; font-weight: 700; white-space: nowrap; }
+.logout-button:hover { border-color: #9eb0a8; background: var(--green-soft); }
 .api-mode { padding: 4px 7px; border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap; }
 .api-mode-live { color: var(--green-dark); background: var(--green-soft); }
 .api-mode-demo { color: var(--amber); background: var(--amber-soft); }
@@ -140,6 +142,8 @@ time { display: inline-flex; align-items: center; gap: 5px; color: var(--muted);
   .topbar { grid-template-columns: 160px 1fr auto; }
   .tenant-context { border-left: 0; }
   .identity-copy, .api-mode { display: none; }
+  .logout-button { width: 38px; padding: 0; justify-content: center; }
+  .logout-button span { display: none; }
   .local-tools { margin-left: 170px; }
   .sidebar { width: 170px; flex-basis: 170px; }
   .main-content { padding-left: 24px; padding-right: 24px; }

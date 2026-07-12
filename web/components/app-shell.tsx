@@ -7,7 +7,8 @@ import { Bell, BookOpen, BriefcaseBusiness, ChevronDown, FileCheck2, Files, Flas
 import { useApp } from "@/lib/app-context";
 import { personas } from "@/lib/demo-data";
 import type { Capability } from "@/lib/types";
-import { isCognitoMode } from "@/lib/auth";
+import { beginCognitoLogout, isCognitoMode } from "@/lib/auth";
+import { storeAdminContext } from "@/lib/api";
 
 const nav: { href: string; label: string; icon: typeof Home; capability?: Capability }[] = [
   { href: "/", label: "Home", icon: Home },
@@ -28,6 +29,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const visibleNav = nav.filter((item) => item.label === "Reviews"
     ? Boolean(adminContext) || persona.capabilities.some((capability) => ["evidence:upload", "assessment:run", "report:approve"].includes(capability))
     : !item.capability || hasCapability(item.capability));
+  const logout = () => {
+    storeAdminContext();
+    beginCognitoLogout();
+  };
 
   return (
     <div className="application-shell">
@@ -46,6 +51,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className={`api-mode api-mode-${mode}`} title={notice ?? "API connection status"}>{mode === "live" ? "Live API" : mode === "loading" ? "Connecting" : "API unavailable"}</span>
           <Link href="/reviews" className="icon-button notification-button" aria-label={`${data.queue.length} review tasks`}><Bell /><span>{data.queue.length}</span></Link>
           <div className="identity"><span className="avatar">{persona.initials}</span><span className="identity-copy"><strong>{persona.name}</strong><small>{persona.title}</small></span><ChevronDown size={15} /></div>
+          {isCognitoMode && <button className="logout-button" type="button" onClick={logout}><LogOut size={17} /><span>Log out</span></button>}
         </div>
       </header>
       {!isCognitoMode && <div className="local-tools" role="region" aria-label="Local development identity controls">
