@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Bell, BookOpen, BriefcaseBusiness, ChevronDown, FileCheck2, Files, FlaskConical, Home, LogOut, Menu, Search, Settings, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
+import { Bell, BookOpen, BriefcaseBusiness, ChevronDown, FileCheck2, Files, FlaskConical, GitFork, Home, LogOut, Menu, Search, Settings, ShieldCheck, SlidersHorizontal, X } from "lucide-react";
 import { useApp } from "@/lib/app-context";
 import { personas } from "@/lib/demo-data";
 import type { Capability } from "@/lib/types";
@@ -14,6 +14,7 @@ import { visibleReviewQueue } from "@/lib/review-queue";
 const nav: { href: string; label: string; icon: typeof Home; capability?: Capability }[] = [
   { href: "/", label: "Home", icon: Home },
   { href: "/evidence", label: "Evidence", icon: Files, capability: "evidence:view" },
+  { href: "/graph", label: "Graph", icon: GitFork, capability: "evidence:view" },
   { href: "/workspaces", label: "Workspaces", icon: BriefcaseBusiness, capability: "evidence:view" },
   { href: "/reviews", label: "Reviews", icon: FileCheck2, capability: "assessment:run" },
   { href: "/investigations", label: "Investigations", icon: Search, capability: "investigation:create" },

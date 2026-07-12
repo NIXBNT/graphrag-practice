@@ -114,6 +114,30 @@ export interface EvidenceSource {
   activeRevisionId?: string;
 }
 
+export interface GraphNode {
+  id: string;
+  type: "source" | "revision" | "claim";
+  resource_id: string;
+  label: string;
+  content_hash: string;
+  site_id?: string;
+  payload: Record<string, unknown>;
+}
+
+export interface GraphEdge {
+  id: string;
+  from_node_id: string;
+  to_node_id: string;
+  relationship_type: string;
+  site_id?: string;
+}
+
+export interface GraphNeighbourhood {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  projection_checkpoint: { generation_id: string; generation: number; ledger_version: number };
+}
+
 export interface Investigation {
   id: string;
   question: string;

@@ -1,4 +1,4 @@
-import type { AdminContext, AdminTenant, ErrorEnvelope, HomeSummary, Investigation, Persona, Workspace } from "./types";
+import type { AdminContext, AdminTenant, ErrorEnvelope, GraphNeighbourhood, HomeSummary, Investigation, Persona, Workspace } from "./types";
 import { getBearerToken, getTokenTenantId, isCognitoMode } from "./auth";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? process.env.NEXT_PUBLIC_API_BASE ?? "/api/v1";
@@ -166,6 +166,10 @@ export const api = {
   createInvestigation: (question: string, workspaceId: string, persona: Persona) => request<Record<string, unknown>>("/investigations", {
     method: "POST", body: JSON.stringify({ question, workspace_id: workspaceId }), persona,
   }).then((item) => normaliseInvestigation(item)),
+  graphNeighbourhood: (startType: "source" | "revision" | "claim", startId: string, hops: number, direction: "out" | "in" | "both", persona: Persona) => {
+    const params = new URLSearchParams({ start_type: startType, start_id: startId, hops: String(hops), direction });
+    return request<GraphNeighbourhood>(`/graph/neighbourhood?${params}`, { persona });
+  },
   originalRevision: (revisionId: string, persona: Persona) => requestOriginal(
     `/revisions/${encodeURIComponent(revisionId)}/original`,
     { persona },
